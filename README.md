@@ -1,4 +1,4 @@
-# PK Custom Skin Loader 4.1
+# PK Custom Skin Loader 4.2
 
 Custom skins for **Prehistoric Kingdom** — made in your favourite art program, edited live in game.
 By MosheFarran (Moshepit).
@@ -7,6 +7,10 @@ By MosheFarran (Moshepit).
 - **Custom skins for any species**: diffuse, pattern, normal, fur, infant textures, iridescence, nursery card and portrait.
 - **In-game skin panel (F6)**: browse skins, change their settings with sliders, create new skins, switch them on/off.
 - **Fur for everyone**: change fur length, give bald dinosaurs fuzz or a whole winter coat, or make fuzzy ones bald.
+- **Coats that follow the weather**: thicker coats in cold habitats, in winter and on snowy maps, and a light winter fuzz on
+  bald dinosaurs (hand-painted for several species).
+- **Mating season colours**: males get a little brighter in the mating season.
+- **Skin cards made for you**: skins without a card get a close-up from the nursery preview.
 - **Individual animals**: give one animal its own coat — and its babies inherit a mix of both parents' looks.
 - **Vanilla skins** can get fur, droop and shimmer tweaks too (only in your game; game files stay untouched).
 - **Save-safe**: skins keep their slot forever, removed skins never break saves, and there's a safe uninstall option.
@@ -26,11 +30,13 @@ checked the code along the way, and tested everything in game.
 ## Install
 Download the zip from the Releases page (or Nexus).
 1. Copy the `Mods` folder from the zip into your game folder
-   (`...\steamapps\common\Prehistoric Kingdom\`), so you get `Mods\PKCustomSkinLoader.dll` and `Mods\Skins\`.
-2. Start the game. The MelonLoader console shows `PK Custom Skin Loader 4.1.0` and `[Compat] All … hooks OK`.
+   (`...\steamapps\common\Prehistoric Kingdom\`), so you get `Mods\PKCustomSkinLoader.dll`, `Mods\Skins\` and
+   `Mods\WinterFuzz\`.
+2. Start the game. The MelonLoader console shows `PK Custom Skin Loader 4.2.0` and `[Compat] All … hooks OK`.
 
-### Updating from 4.0
-Just replace `Mods\PKCustomSkinLoader.dll`. Nothing else changes; your skins, numbers and saves stay as they are.
+### Updating from 4.0 / 4.1
+Replace `Mods\PKCustomSkinLoader.dll` and add the `Mods\WinterFuzz` folder. Nothing else changes; your skins, numbers
+and saves stay as they are.
 
 ### Updating from an older version (v3 / test builds)
 - **Install v4 before you remove or rename any skins** — v4 takes over your existing skin numbers so saves keep working.
@@ -46,7 +52,17 @@ Just replace `Mods\PKCustomSkinLoader.dll`. Nothing else changes; your skins, nu
 | F8 | Write a report of all species and skins (for skin makers) |
 | F9 | Export vanilla textures as templates (for skin makers) |
 
-Keys and options are in `UserData\MelonPreferences.cfg` under `[PKSkinLoader]` (they appear after the first time you quit the game).
+Keys and options are in `UserData\MelonPreferences.cfg` under `[PKSkinLoader]` (they appear the first time you start the game with the mod).
+
+## Weather coats and mating colours
+- **Seasonal coat** (`ClimateCoats`, `ClimateCoatStrength`, `MapClimate`): the coat follows the habitat's plants, the
+  season, the map's climate and the air temperature. The F6 panel's Coat line shows why an animal's coat is the way it is.
+  Switch it off for one animal, one skin, or everywhere.
+- **Winter fuzz** (`WinterFuzz`, `WinterFuzzLength`): bald species get a light fuzz in the cold. Paint your own map:
+  F6 > a skin > Seasonal coat > export the winter fuzz map, paint it (white = fuzz, black = bare) and use it with
+  "Use my fur map". Your maps go to `UserData\PKSkinLoader\WinterFuzz\` and win over the ones in `Mods\WinterFuzz\`.
+- **Mating season colours** (`MatingDisplay`, `MatingDisplayStrength`, `MatingDisplayWho`, `MatingDisplayChannels`):
+  only how animals look - nothing is saved.
 
 ## Making skins
 See **SKIN-GUIDE.md**. The quickest way: press **F6 → + New skin**, pick a species and a vanilla skin to start from,
@@ -88,6 +104,11 @@ The mod is a MelonLoader mod (C#, .NET Framework 4.8 project, MelonLoader's net3
 | `SkinPanel*.cs` | The F6 panel, vanilla tweaks, individual animals and inheritance |
 | `PanelApi.cs` | Lets other mods add sections to the F6 panel (see below) |
 | `SkinDumper.cs` | F8 report and F9 template export |
+| `AutoCards.cs` | Nursery cards made from the preview camera |
+| `ClimateCoats.cs`, `ColdFuzz.cs` | Seasonal / climate coats; winter fuzz maps for bald species |
+| `FurMaps.cs` | Fur map export / import |
+| `MatingColours.cs` | Mating season colours |
+| `Bloodlines.cs` | Working together with Creative Bloodlines |
 
 ### Adding your own section to the F6 panel (for other mod makers)
 `PKSkinLoader.PanelApi.AddAnimalSection(id, (builder, animal) => { ... })` adds a section to Animal mode for the selected
@@ -103,6 +124,7 @@ The mod only reads and writes files inside the game folder (`Mods/Skins`, `UserD
 - `UserData\PKSkinLoader\skin-registry.json` — skin numbers. **Don't delete it.**
 - `UserData\PKSkinLoader\vanilla-tweaks.json` — your vanilla skin tweaks.
 - `PKSkinLoader-animals.json` inside each save folder — individual animals' looks.
+- `UserData\PKSkinLoader\WinterFuzz\` — winter fuzz maps you painted.
 - `UserData\PKSkinLoader\Cache` and `Dump` — safe to delete.
 
 Please don't redistribute the game's own textures (F9 templates are for painting over, not for sharing as-is).

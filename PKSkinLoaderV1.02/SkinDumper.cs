@@ -144,6 +144,39 @@ namespace PKSkinLoader
             return idx >= 0 && idx < species.skinsData.Count && SkinInjector.IsOurs(species.skinsData[idx]);
         }
 
+        /// <summary>The map's weather: month length, the chance of each weather per month, this year's forecast.</summary>
+        private static void WriteWeather(StringBuilder sb)
+        {
+            sb.AppendLine();
+            sb.AppendLine("# WEATHER");
+            sb.AppendLine("MonthDuration=" + TimeManager.MonthDuration + "s (at 1x)");
+            try { var t = Game.Time; sb.AppendLine("Now: " + t.MonthCurrent + " progress=" + t.MonthProgress.ToString("0.00") + " year=" + t.YearCurrent + " gameTime=" + t.GameTime); } catch (Exception ex) { sb.AppendLine("time: " + ex.Message); }
+            var w = Game.WeatherManager;
+            if (w == null) { sb.AppendLine("no weather manager"); return; }
+            sb.AppendLine("DaySeconds=" + w.DaySeconds + " timeOfDay=" + w.timeOfDay + " cycle=" + w.CycleEnabled + " transitionTime=" + w.WeatherTransitionTime);
+            try { var em = EnviroSkyMgr.instance; sb.AppendLine("sky temperature: " + (em != null && em.Weather != null ? em.Weather.currentTemperature.ToString("0.0") + " C (started=" + em.IsStarted() + "), coats use " + ClimateCoats.Temperature.ToString("0.0") : "no sky manager")); } catch (Exception ex) { sb.AppendLine("sky temperature: " + ex.Message); }
+            sb.AppendLine("now: rain=" + w.CurrentRainIntensity + " snow=" + w.CurrentSnowIntensity + " wet=" + w.CurrentWetnessIntensity + " wind=" + w.CurrentWindStrength);
+            try { var cur = w.CurrentWeatherData; sb.AppendLine("current weather: " + (cur != null ? cur.name + " (" + cur.weatherType + ") rain=" + cur.RainStrength + " snow=" + cur.SnowStrength : "null")); } catch { }
+            var c = HarmonyLib.Traverse.Create(w).Field("climate").GetValue<PKWeatherContainerData>();   // Update 18: was "CurrentWeather"
+            sb.AppendLine("container: " + (c != null ? c.name : "null"));
+            if (c != null)
+            {
+                if (c.overrideWeatherTypes != null) sb.AppendLine("  override types: " + string.Join(", ", c.overrideWeatherTypes.Select(x => x.ToString()).ToArray()));
+                // Update 18: each weather has a likelihood curve over the year instead of per-month tables
+                if (c.Weathers != null)
+                    for (int month = 0; month < 12; month++)
+                    {
+                        var parts = c.Weathers.Where(x => x != null && x.Weather != null)
+                            .Select(x => x.Weather.name + "(" + x.Weather.weatherType + ")=" + x.GetLikelihood(month).ToString("0.##"));
+                        string season = "";
+                        try { season = " [" + c.GetSeason(month) + "]"; } catch { }
+                        sb.AppendLine("  month " + month + season + ": " + string.Join(", ", parts.ToArray()));
+                    }
+            }
+            if (w.YearWeatherForecast != null)
+                sb.AppendLine("forecast: " + string.Join(", ", w.YearWeatherForecast.Select(x => x != null ? x.name + "/" + x.weatherType : "-").ToArray()));
+        }
+
         public static void WriteReport()
         {
             Directory.CreateDirectory(DumpDir);
@@ -203,6 +236,20 @@ namespace PKSkinLoader
             }
 
             WriteLiveAnimals(sb);
+            try { WriteWeather(sb); } catch (Exception ex) { sb.AppendLine("WEATHER: error " + ex.Message); }
+            try
+            {
+                sb.AppendLine();
+                sb.AppendLine("# MATING COLOURS");
+                foreach (var an in SkinApplier.Known.ToList())
+                {
+                    var pa = an as Animal;
+                    if (pa == null) continue;
+                    string nm; try { nm = pa.Name + " (" + pa.BaseData.name + ", skin " + pa.CurrentSkinIDX + ")"; } catch { nm = "?"; }
+                    sb.AppendLine(nm + ": " + MatingColours.Describe(an) + MatingColours.Colours(an));
+                }
+            }
+            catch (Exception ex) { sb.AppendLine("MATING COLOURS: error " + ex.Message); }
 
             File.WriteAllText(path, sb.ToString());
             SkinModBase.Log.Msg("[Dump] Report written: " + path);
@@ -265,6 +312,14 @@ namespace PKSkinLoader
                 if (comp == null) { sb.AppendLine(); continue; }
                 sb.AppendLine("   renderers: " + string.Join(", ", comp.GetComponentsInChildren<Renderer>(true).Where(x => x != null)
                     .Select(x => x.name + "(" + x.sharedMaterials.Length + " mat)").ToArray()));
+                try
+                {
+                    var body = comp.GetComponentsInChildren<SkinnedMeshRenderer>(true).Where(x => x != null && x.sharedMesh != null)
+                        .OrderByDescending(x => x.sharedMesh.vertexCount).FirstOrDefault();
+                    if (body != null && body.bones != null)
+                        sb.AppendLine("   bones (" + body.name + ", " + body.bones.Length + "): " + string.Join(", ", body.bones.Where(x => x != null).Select(x => x.name).ToArray()));
+                }
+                catch { }
 
                 var block = new MaterialPropertyBlock();
                 var materialsDone = new HashSet<Material>();

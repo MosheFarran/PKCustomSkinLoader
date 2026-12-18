@@ -8,3 +8,4 @@ obj/
 # Local working copies and release zips (zips go to GitHub Releases)
 _backup*/
 Release/
+_to_delete/

@@ -65,6 +65,11 @@
       <HintPath>$(GameDir)\Prehistoric Kingdom_Data\Managed\Newtonsoft.Json.dll</HintPath>
       <Private>False</Private>
     </Reference>
+    <!-- Update 18 (Unity 6.3): the game's Unity modules need netstandard 2.1, which .NET Framework 4.8 doesn't ship. Use the game's own. -->
+    <Reference Include="netstandard">
+      <HintPath>$(GameDir)\Prehistoric Kingdom_Data\Managed\netstandard.dll</HintPath>
+      <Private>False</Private>
+    </Reference>
     <Reference Include="System" />
     <Reference Include="System.Core" />
     <Reference Include="System.Xml.Linq" />
@@ -107,6 +112,7 @@
   </ItemGroup>
   <ItemGroup>
     <Compile Include="SkinModBase.cs" />
+    <Compile Include="PngLoad.cs" />
     <Compile Include="SkinSources.cs" />
     <Compile Include="SkinRegistry.cs" />
     <Compile Include="SkinInjector.cs" />
@@ -119,6 +125,13 @@
     <Compile Include="SkinPanelUI.cs" />
     <Compile Include="SkinPanelData.cs" />
     <Compile Include="PanelApi.cs" />
+    <Compile Include="AutoCards.cs" />
+    <Compile Include="ClimateCoats.cs" />
+    <Compile Include="ColdFuzz.cs" />
+    <Compile Include="FurMaps.cs" />
+    <Compile Include="Bloodlines.cs" />
+    <Compile Include="MatingColours.cs" />
+    <Compile Include="Perf.cs" />
     <Compile Include="Properties\AssemblyInfo.cs" />
   </ItemGroup>
   <Import Project="$(MSBuildToolsPath)\Microsoft.CSharp.targets" />

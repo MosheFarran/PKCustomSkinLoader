@@ -152,7 +152,7 @@ namespace PKSkinLoader
             try
             {
                 decoded = new Texture2D(2, 2, TextureFormat.RGBA32, false);
-                if (!ImageConversion.LoadImage(decoded, File.ReadAllBytes(path), false))
+                if (!PngLoad.Into(decoded, File.ReadAllBytes(path), false))
                 {
                     Warn(path, "is not a readable PNG.");
                     return null;
@@ -432,6 +432,11 @@ namespace PKSkinLoader
         public static Sprite Thumbnail(SkinDef def)
         {
             var src = def.Source;
+            if (src.ThumbnailPath == null)
+            {
+                var auto = AutoCards.Load(def);   // a picture taken from the nursery preview earlier
+                if (auto != null) { CardsFromCache++; return MakeSprite(auto); }
+            }
             string path = src.ThumbnailPath ?? def.FileFor(TexSlots.Diffuse, true) ?? def.FileFor(TexSlots.Pattern, true);
             if (path == null) return null;
 
@@ -453,7 +458,7 @@ namespace PKSkinLoader
                 Texture2D cached = new Texture2D(2, 2, TextureFormat.RGBA32, false);
                 try
                 {
-                    if (ImageConversion.LoadImage(cached, File.ReadAllBytes(cacheFile), true))
+                    if (PngLoad.Into(cached, File.ReadAllBytes(cacheFile), true))
                     {
                         cached.name = "PKSkin thumbnail " + def.DisplayName;
                         if (e != null && e.Tex != null) UnityEngine.Object.Destroy(e.Tex);
@@ -471,7 +476,7 @@ namespace PKSkinLoader
             try
             {
                 decoded = new Texture2D(2, 2, TextureFormat.RGBA32, false);
-                if (!ImageConversion.LoadImage(decoded, File.ReadAllBytes(path), false)) return null;
+                if (!PngLoad.Into(decoded, File.ReadAllBytes(path), false)) return null;
 
                 // Downscale to 256px so a 4K diffuse doesn't sit in memory just for the nursery card.
                 // (keeps the picture's shape, so a wide portrait isn't squashed)
@@ -537,6 +542,7 @@ namespace PKSkinLoader
         /// <summary>After skins are placed: report, and delete cached cards no skin uses any more.</summary>
         public static void FinishCards()
         {
+            AutoCards.Prune();
             if (CardsMade > 0)
                 SkinModBase.Log.Msg("[Cards] " + (CardsMade + CardsFromCache) + " skin card(s) in " + CardMs + " ms: "
                     + CardsFromCache + " from cache, " + CardsMade + " made (cached for next time).");
@@ -682,7 +688,7 @@ namespace PKSkinLoader
             try
             {
                 tex = new Texture2D(2, 2, TextureFormat.RGBA32, false, false);
-                if (!ImageConversion.LoadImage(tex, File.ReadAllBytes(path), false)) throw new Exception("not a readable PNG");
+                if (!PngLoad.Into(tex, File.ReadAllBytes(path), false)) throw new Exception("not a readable PNG");
                 if (tex.width > MaxSize || tex.height > MaxSize)
                 {
                     float k = (float)MaxSize / Math.Max(tex.width, tex.height);
@@ -738,8 +744,10 @@ namespace PKSkinLoader
         /// <summary>Called from the game's own texture-assignment points (see Patches).</summary>
         public static void Apply(IAnimal animal)
         {
+            long t = Perf.Begin();
             try { ApplyUnsafe(animal); }
             catch (Exception ex) { SkinModBase.ErrorOnce("apply", "Applying a custom skin failed: " + ex); }
+            Perf.End("apply", t);
         }
 
         private static int _pruneAt = 512;
@@ -765,6 +773,9 @@ namespace PKSkinLoader
 
             var own = AnimalTweaks.For(animal);
             if (own != null) ApplyAnimalTweak(animal, own, data, idx, def, male);
+
+            ClimateCoats.Apply(animal);   // last: climate/season on top of everything else
+            MatingColours.Apply(animal);  // mating season colours on top of the game's colours
         }
 
         private static readonly HashSet<IAnimal> Tweaked = new HashSet<IAnimal>(RefEq<IAnimal>.Instance);
@@ -789,18 +800,38 @@ namespace PKSkinLoader
         }
 
         /// <summary>Fur length (multiplier on the species' own value) and coverage (adult fur mask), per renderer.</summary>
-        public static void SetFur(Renderer r, MaterialPropertyBlock b, string coverage, float? lengthMult, AnimalSkinVariationAsset v)
+        public static void SetFur(Renderer r, MaterialPropertyBlock b, string coverage, float? lengthMult, AnimalSkinVariationAsset v, IAnimal animal = null, string age = null)
         {
-            if (coverage == "baby" || coverage == "body" || coverage == "own") FurMaterials.AddFurLayer(r);
+            if (coverage == "none") age = null;   // bald at every age anyway
+            bool adds = coverage == "baby" || coverage == "body" || coverage == "own" || age == "young";
+            if (adds) FurMaterials.AddFurLayer(r);
             var mat = r.sharedMaterial;
             if (mat != null && mat.HasProperty(LengthId))
-                b.SetFloat(LengthId, mat.GetFloat(LengthId) * (lengthMult ?? 1f));   // always set, so removing a setting goes back to normal
-            if (coverage == null) return;
+            {
+                float baseLen = mat.GetFloat(LengthId);
+                // Some bald species have the fur feature but a fur length of 0 (Pachycephalosaurus): give added fur a normal length.
+                if (baseLen < 0.01f && adds) baseLen = 0.1f;   // its other fur settings are tuned for very short fur
+                b.SetFloat(LengthId, baseLen * (lengthMult ?? 1f));   // always set, so removing a setting goes back to normal
+            }
+            if (coverage == null && age == null) return;
+            if (coverage == null) { SetFurAge(r, b, null, v, animal, age); return; }
+            if (coverage == "own" && age == "young")
+            {
+                // the skin's own fur.png is already on the adult slot: that's the coat the babies get
+                int ownId = TexSlots.PropId(TexSlots.Fur);
+                SetFurAge(r, b, b.HasTexture(ownId) ? b.GetTexture(ownId) : null, v, animal, age);
+                return;
+            }
             Texture2D t = null;
             switch (coverage)
             {
                 case "baby": t = FurStore.Baby(v); break;
-                case "body": t = FurStore.WholeBody(v); break;
+                case "body":
+                    // The skeleton-based map (head, eyes, hands, feet, quills bare; your painted WinterFuzz map if there is one),
+                    // falling back to the older texture-based one.
+                    try { if (animal != null) t = ColdFuzz.For(animal, animal.BaseData, v); } catch { }
+                    if (t == null) t = FurStore.WholeBody(v);
+                    break;
                 case "none":
                     t = FurStore.Bald;
                     b.SetTexture(TexSlots.PropId(TexSlots.Fur + TexSlots.InfantOffset), t);
@@ -809,11 +840,60 @@ namespace PKSkinLoader
             if (t != null || (coverage == "own" && FurMaterials.IsConverted(r.sharedMaterial)))
             {
                 if (t != null) b.SetTexture(TexSlots.PropId(TexSlots.Fur), t);
+                // Bald species have no baby fur map: the shader then reads a default grey (= enormous fur, the "exploding" baby).
+                // Babies get the same coat as the adults unless they have a fuzz map of their own.
+                int infantId = TexSlots.PropId(TexSlots.Fur + TexSlots.InfantOffset);
+                var m0 = r.sharedMaterial;
+                Texture inf = b.HasTexture(infantId) ? b.GetTexture(infantId) : (m0 != null && m0.HasProperty(infantId) ? m0.GetTexture(infantId) : null);
+                if (coverage == "body" && t != null) b.SetTexture(infantId, t);   // whole body = the coat at every age
+                else if (NoFur(inf))
+                {
+                    int adultId = TexSlots.PropId(TexSlots.Fur);
+                    Texture coat = t ?? (b.HasTexture(adultId) ? b.GetTexture(adultId) : null);
+                    b.SetTexture(infantId, coat != null && !NoFur(coat) ? coat : FurStore.Bald);
+                }
                 // bald species have no droop: new fur would stick straight out. Let it lie back unless a droop is set.
                 if (!b.HasVector(DroopId) || ((Vector3)b.GetVector(DroopId)).sqrMagnitude < 0.0001f)
                     b.SetVector(DroopId, new Vector4(0f, -0.5f, 1f, 0f));
                 EnsureDroopage(r, b);
             }
+            if (age != null) SetFurAge(r, b, t, v, animal, age);
+        }
+
+        internal static bool NoFur(Texture t)
+        {
+            return t == null || t == FurStore.Bald || t.name.IndexOf("Empty", StringComparison.OrdinalIgnoreCase) >= 0 || t.width <= 4;
+        }
+
+        /// <summary>
+        /// Fur at one age only. The game blends the baby's fur map into the adult's as the animal grows, so:
+        /// "young" = the coat on the baby map and a bald adult map (fluffy babies that grow out of it);
+        /// "grown" = a bald baby map (bald babies that grow into their coat).
+        /// </summary>
+        private static void SetFurAge(Renderer r, MaterialPropertyBlock b, Texture coat, AnimalSkinVariationAsset v, IAnimal animal, string age)
+        {
+            int adultId = TexSlots.PropId(TexSlots.Fur), infantId = TexSlots.PropId(TexSlots.Fur + TexSlots.InfantOffset);
+            var mat = r.sharedMaterial;
+            if (age == "grown")
+            {
+                b.SetTexture(infantId, FurStore.Bald);
+                return;
+            }
+            if (age != "young") return;
+            // The coat the babies get: the chosen coverage (or the skin's own fur.png), else the baby's own fuzz, else a whole-body coat.
+            // (Not the adult's vanilla map: it's bald where adults have spikes or bare skin.)
+            Texture src = coat;
+            if (NoFur(src)) src = b.HasTexture(infantId) ? b.GetTexture(infantId) : (mat != null && mat.HasProperty(infantId) ? mat.GetTexture(infantId) : null);
+            if (NoFur(src))
+            {
+                try { if (animal != null) src = ColdFuzz.For(animal, animal.BaseData, v); } catch { }
+                if (src == null) src = FurStore.WholeBody(v);
+            }
+            if (src != null) b.SetTexture(infantId, src);
+            b.SetTexture(adultId, FurStore.Bald);
+            if (!b.HasVector(DroopId) || ((Vector3)b.GetVector(DroopId)).sqrMagnitude < 0.0001f)
+                b.SetVector(DroopId, new Vector4(0f, -0.5f, 1f, 0f));
+            EnsureDroopage(r, b);
         }
 
         /// <summary>Puts back materials the fur-layer experiment replaced (before re-applying settings).</summary>
@@ -866,7 +946,7 @@ namespace PKSkinLoader
                     Block.SetVector(DroopId, Vector3.Lerp(infant, adult, m));
                     EnsureDroopage(r, Block);
                 }
-                SetFur(r, Block, t.FurCoverage, t.FurLength, bv);
+                SetFur(r, Block, t.FurCoverage, t.FurLength, bv, animal, t.FurAge);
                 r.SetPropertyBlock(Block);
                 n++;
             }
@@ -902,8 +982,8 @@ namespace PKSkinLoader
                     Block.SetVector(DroopId, Vector3.Lerp(infant, t.Droop.Value, m));
                     EnsureDroopage(r, Block);
                 }
-                if (t.FurLength.HasValue || t.FurCoverage != null)
-                    SetFur(r, Block, t.FurCoverage, skinLen * (t.FurLength ?? 1f), v);
+                if (t.FurLength.HasValue || t.FurCoverage != null || t.FurAge != null)
+                    SetFur(r, Block, t.FurCoverage, skinLen * (t.FurLength ?? 1f), v, animal, t.FurAge);
                 r.SetPropertyBlock(Block);
             }
         }
@@ -939,7 +1019,7 @@ namespace PKSkinLoader
 
             bool any = def.Source.IridescenceStrength.HasValue || def.Source.Iridescence.HasValue
                        || def.Source.FuzzDroopiness.HasValue || def.Source.InfantFuzzDroopiness.HasValue
-                       || def.Source.FurLength.HasValue || def.Source.FurCoverage != null;
+                       || def.Source.FurLength.HasValue || def.Source.FurCoverage != null || def.Source.FurAge != null;
             for (int s = 0; s < TexSlots.Count; s++)
             {
                 Tex[s] = TextureStore.For(def, s, isMale);
@@ -977,7 +1057,7 @@ namespace PKSkinLoader
                     EnsureDroopage(r, Block);
                 }
                 // "own" = the skin brings its own fur.png (gives bald species a fur layer too)
-                SetFur(r, Block, def.Source.FurCoverage ?? (Tex[TexSlots.Fur] != null ? "own" : null), def.Source.FurLength, BaseVariationOf(def.BaseSkin, isMale));
+                SetFur(r, Block, def.Source.FurCoverage ?? (Tex[TexSlots.Fur] != null ? "own" : null), def.Source.FurLength, BaseVariationOf(def.BaseSkin, isMale), animal, def.Source.FurAge);
                 r.SetPropertyBlock(Block);
                 n++;
             }
@@ -1081,7 +1161,7 @@ namespace PKSkinLoader
                 if (now != null)
                 {
                     // Base skin changed (skin panel / skin.json): let the game re-assign the base textures first.
-                    if (before != null && (!ReferenceEquals(before.BaseSkin, now.BaseSkin) || before.Source.FurCoverage != now.Source.FurCoverage))
+                    if (before != null && (!ReferenceEquals(before.BaseSkin, now.BaseSkin) || before.Source.FurCoverage != now.Source.FurCoverage || before.Source.FurAge != now.Source.FurAge))
                     {
                         try { AnimalVisuals.SetAnimalVisuals(a, idx, a.SkinVariationRuntime, null, true); } catch { }
                     }
@@ -1142,6 +1222,20 @@ namespace PKSkinLoader
         private static string Guid(AssetReference r)
         {
             try { return r != null && r.RuntimeKeyIsValid() ? r.AssetGUID : null; } catch { return null; }
+        }
+
+        /// <summary>A skin's own adult fur map (kept loaded for the session).</summary>
+        public static Texture2D Adult(AnimalSkinVariationAsset v)
+        {
+            if (v == null) return null;
+            string g = Guid(v.adultFurMap);
+            if (g == null) return null;
+            Texture2D t;
+            if (Cache.TryGetValue("adult|" + g, out t)) return t;
+            try { t = Addressables.LoadAssetAsync<Texture2D>(v.adultFurMap.RuntimeKey).WaitForCompletion(); }
+            catch (Exception ex) { SkinModBase.ErrorOnce("fur-adult", "[Fur] fur map could not be loaded: " + ex.Message); t = null; }
+            Cache["adult|" + g] = t;
+            return t;
         }
 
         public static Texture2D Baby(AnimalSkinVariationAsset v)
@@ -1254,7 +1348,26 @@ namespace PKSkinLoader
 
         public static bool IsFurOff(Material m)
         {
-            return m != null && !Original.ContainsKey(m) && m.IsKeywordEnabled("_FEATURETESSELLATION_OFF");
+            // No fur feature: "_OFF" (most bald species), but also "_ON" / "_DISPLACEMENT" (plain tessellation, e.g. Pachycephalosaurus).
+            if (m == null || Original.ContainsKey(m) || m.shader == null || !m.shader.name.Contains("AnimalShader")) return false;
+            if (m.IsKeywordEnabled("_FEATURETESSELLATION_FUR")) return MaskOff(m);
+            return m.IsKeywordEnabled("_FEATURETESSELLATION_OFF") || m.IsKeywordEnabled("_FEATURETESSELLATION_ON")
+                || m.IsKeywordEnabled("_FEATURETESSELLATION_DISPLACEMENT") || m.IsKeywordEnabled("_FURMASKING_NONE");
+        }
+
+        /// <summary>The fur feature is on but the fur map is ignored (fur everywhere: eyes, toes), e.g. Pachycephalosaurus.</summary>
+        private static bool MaskOff(Material m)
+        {
+            return !m.IsKeywordEnabled("_FURMASKING_TEXTURE") && m.HasProperty("_Length") && m.GetFloat("_Length") < 0.01f;
+        }
+
+        /// <summary>The game's own material had the fur feature (so its fur settings are tuned for its own, short fur).</summary>
+        public static bool HadFur(Material m)
+        {
+            if (m == null) return false;
+            Material o;
+            if (Original.TryGetValue(m, out o)) m = o;
+            return m.IsKeywordEnabled("_FEATURETESSELLATION_FUR");
         }
 
         private static Material Convert(Material src)
@@ -1262,7 +1375,20 @@ namespace PKSkinLoader
             Material m;
             if (Converted.TryGetValue(src, out m) && m != null) return m;
             m = new Material(src) { name = src.name + " +fur (PKSkin)" };
+            if (src.IsKeywordEnabled("_FEATURETESSELLATION_FUR"))
+            {
+                // Already has fur: only make it follow the fur map, keep its own fur settings.
+                m.DisableKeyword("_FURMASKING_NONE");
+                m.EnableKeyword("_FURMASKING_TEXTURE");
+                Set(m, "_FurMasking", 1f);
+                Converted[src] = m;
+                Original[m] = src;
+                SkinModBase.Log.Msg("[Fur] '" + src.name + "' now follows the fur map (it had fur everywhere).");
+                return m;
+            }
             m.DisableKeyword("_FEATURETESSELLATION_OFF");
+            m.DisableKeyword("_FEATURETESSELLATION_ON");
+            m.DisableKeyword("_FEATURETESSELLATION_DISPLACEMENT");
             m.DisableKeyword("_FURMASKING_NONE");
             m.EnableKeyword("_FEATURETESSELLATION_FUR");
             m.EnableKeyword("_FURMASKING_TEXTURE");
@@ -1283,9 +1409,15 @@ namespace PKSkinLoader
 
         private static void Set(Material m, string p, float v) { if (m.HasProperty(p)) m.SetFloat(p, v); }
 
+        private static readonly HashSet<string> Described = new HashSet<string>();
+
         public static void AddFurLayer(Renderer r)
         {
             var mats = r.sharedMaterials;
+            foreach (var mm in mats)
+                if (SkinModBase.Verbose && mm != null && !Original.ContainsKey(mm) && !mm.IsKeywordEnabled("_FEATURETESSELLATION_FUR") && Described.Add(mm.name))
+                    SkinModBase.Log.Msg("[Fur] material '" + mm.name + "' shader '" + (mm.shader != null ? mm.shader.name : "?") + "' keywords: "
+                        + string.Join(" ", mm.shaderKeywords ?? new string[0]) + (IsFurOff(mm) ? "  -> adding fur layer" : "  -> NOT recognised"));
             bool changed = false;
             for (int i = 0; i < mats.Length; i++)
                 if (IsFurOff(mats[i])) { mats[i] = Convert(mats[i]); changed = true; }

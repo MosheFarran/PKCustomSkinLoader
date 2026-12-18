@@ -116,6 +116,9 @@ namespace PKSkinLoader
         public float? IridescenceStrength;
         public Vector3? FuzzDroopiness, InfantFuzzDroopiness;
         public float? FurLength;         // multiplies the species' fur length (1 = normal)
+        public bool? SeasonalCoat;       // climate/season coat for this skin (null = the setting)
+        public bool? MatingDisplay;      // brighter pattern colours in the mating season (null = the setting)
+        public string FurAge;            // null (all ages) | "young" (babies only, grows out of it) | "grown" (adults only, grows into it)
         public string FurCoverage;       // null (skin's own) | "baby" (the baby's fuzz on adults) | "body" (whole body) | "none" (bald)
 
         /// <summary>Needs its own copy of the game's skin settings asset.</summary>
@@ -295,7 +298,7 @@ namespace PKSkinLoader
             }
             foreach (var g in generic) src.SetFile(g.Key, null, g.Value, false);
 
-            bool settingsOnly = src.FurCoverage != null || src.FurLength.HasValue || src.HasVariationOverrides
+            bool settingsOnly = src.FurCoverage != null || src.FurAge != null || src.FurLength.HasValue || src.HasVariationOverrides
                                 || src.Files[TexSlots.Fur, 0] != null || src.Files[TexSlots.Fur, 1] != null;
             if (!settingsOnly && src.Files[TexSlots.Diffuse, 0] == null && src.Files[TexSlots.Diffuse, 1] == null
                 && src.Files[TexSlots.Pattern, 0] == null && src.Files[TexSlots.Pattern, 1] == null)
@@ -368,12 +371,21 @@ namespace PKSkinLoader
                 src.InfantFuzzDroopiness = ReadVec3(j["infantFuzzDroopiness"], shown, "infantFuzzDroopiness") ?? src.InfantFuzzDroopiness;
                 t = j["furLength"];
                 if (t != null && (t.Type == JTokenType.Float || t.Type == JTokenType.Integer)) src.FurLength = Mathf.Clamp((float)t, 0f, 5f);
+                t = j["seasonalCoat"]; if (t != null && t.Type == JTokenType.Boolean) src.SeasonalCoat = (bool)t;
+                t = j["matingDisplay"]; if (t != null && t.Type == JTokenType.Boolean) src.MatingDisplay = (bool)t;
                 t = j["furCoverage"];
                 if (t != null && t.Type == JTokenType.String)
                 {
                     string fc = ((string)t).Trim().ToLowerInvariant();
                     if (fc == "baby" || fc == "body" || fc == "none") src.FurCoverage = fc;
                     else if (fc != "skin") Warnings.Add(shown + ": \"furCoverage\" must be \"skin\", \"baby\", \"body\" or \"none\".");
+                }
+                t = j["furAge"];
+                if (t != null && t.Type == JTokenType.String)
+                {
+                    string fa = ((string)t).Trim().ToLowerInvariant();
+                    if (fa == "young" || fa == "grown") src.FurAge = fa;
+                    else if (fa != "all") Warnings.Add(shown + ": \"furAge\" must be \"all\", \"young\" or \"grown\".");
                 }
                 t = j["cutout"];
                 if (t != null && t.Type == JTokenType.String)

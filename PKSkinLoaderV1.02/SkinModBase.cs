@@ -5,7 +5,7 @@ using System;
 using System.Collections.Generic;
 using UnityEngine;
 
-[assembly: MelonInfo(typeof(PKSkinLoader.SkinModBase), "PK Custom Skin Loader", "4.1.0", "Moshepit / MosheFarran")]
+[assembly: MelonInfo(typeof(PKSkinLoader.SkinModBase), "PK Custom Skin Loader", "4.2.0", "Moshepit / MosheFarran")]
 [assembly: MelonGame(null, null)]
 [assembly: HarmonyDontPatchAll]   // hooks are applied one by one in Compat.ApplyPatches (survives game updates)
 
@@ -13,13 +13,24 @@ namespace PKSkinLoader
 {
     internal static class Config
     {
+        public static MelonPreferences_Entry<bool> MatingDisplay;
+        public static MelonPreferences_Entry<float> MatingDisplayStrength;
+        public static MelonPreferences_Entry<string> MatingDisplayWho, MatingDisplayChannels;
         public static MelonPreferences_Entry<KeyCode> ReloadKey;
         public static MelonPreferences_Entry<bool> CompressTextures;
         public static MelonPreferences_Entry<bool> VerboseLogging;
+        public static MelonPreferences_Entry<bool> PerfLog;
         public static MelonPreferences_Entry<int> FirstSkinNumber;
         public static MelonPreferences_Entry<bool> CompactRegistryOnNextLaunch;
         public static MelonPreferences_Entry<bool> PrepareForUninstall;
         public static MelonPreferences_Entry<bool> ShowAuthorInNursery;
+        public static MelonPreferences_Entry<bool> AutoSkinCards;
+        public static MelonPreferences_Entry<string> AutoCardStyle;
+        public static MelonPreferences_Entry<bool> ClimateCoats;
+        public static MelonPreferences_Entry<float> ClimateCoatStrength;
+        public static MelonPreferences_Entry<bool> WinterFuzz;
+        public static MelonPreferences_Entry<bool> MapClimate;
+        public static MelonPreferences_Entry<float> WinterFuzzLength;
         public static MelonPreferences_Entry<int> MaxTextureSize;
         public static MelonPreferences_Entry<KeyCode> PanelKey;
         public static MelonPreferences_Entry<float> PanelScale;
@@ -40,6 +51,8 @@ namespace PKSkinLoader
                 "GPU-compress skins like the game's own textures (about 4x less video memory). Turn off only if you see compression artefacts.", false, false, null);
             VerboseLogging = cat.CreateEntry("VerboseLogging", false, "Verbose logging",
                 "Log every skin and slot number while loading.", false, false, null);
+            PerfLog = cat.CreateEntry("PerfLog", false, "Performance log",
+                "Once a minute, log how much time the skin loader takes per frame (for finding lag). Off for normal play.", false, false, null);
             FirstSkinNumber = cat.CreateEntry("FirstSkinNumber", 40, "First skin number",
                 "Slot number given to the first NEW skin of a species (older skins keep theirs). Kept above Tyrant's range (15+) so both mods can be installed together. Don't change this once you have saves using custom skins.", false, false, null);
             CompactRegistryOnNextLaunch = cat.CreateEntry("CompactRegistryOnNextLaunch", false, "Compact skin registry (TEST SAVES ONLY)",
@@ -50,6 +63,30 @@ namespace PKSkinLoader
                 "Show the artist next to the skin name, e.g. \"Ember  by Moshepit\" with the credit greyed out (from skin.json or pack.json \"author\").", false, false, null);
             PrepareForUninstall = cat.CreateEntry("PrepareForUninstall", false, "Prepare for uninstall",
                 "Before removing this mod: set to true, load each save, wait for the console message, SAVE, quit. Animals wearing custom skins are switched to their vanilla base skin so the game can load them without the mod. Set back to false to keep using the mod.", false, false, null);
+            AutoSkinCards = cat.CreateEntry("AutoSkinCards", true, "Skin cards from the nursery preview",
+                "Skins without a thumbnail.png get a close-up picture of the animal as their nursery card, taken the first time you look at the skin in the nursery (and again after you change its textures).", false, false, null);
+            AutoCardStyle = cat.CreateEntry("AutoCardStyle", "Closeup", "Style of those skin cards",
+                "Closeup = a close-up of the skin on the animal's side, like the game's own cards. Portrait = the animal's upper body.", false, false, null);
+            ClimateCoats = cat.CreateEntry("ClimateCoats", true, "Climate and seasonal coats",
+                "Furry animals grow a thicker coat in cold habitats (Boreal) and in winter, and a thinner one in hot habitats (Desert, Tropical) and in summer.", false, false, null);
+            ClimateCoatStrength = cat.CreateEntry("ClimateCoatStrength", 1f, "Climate coat strength",
+                "How strong the climate and season effect is: 0 = off, 1 = normal, 2 = double.", false, false, null);
+            MapClimate = cat.CreateEntry("MapClimate", true, "Map climate counts too",
+                "Seasonal coats also follow the map's climate: snowy maps (Arctic) give thicker coats, hot maps thinner ones, and coats grow a little while it snows.", false, false, null);
+            WinterFuzz = cat.CreateEntry("WinterFuzz", true, "Winter fuzz on bald species",
+                "Normally bald animals grow a light fuzz in cold habitats (Boreal, or Temperate in winter): body, neck, tail and upper legs - head, hands and feet stay bare. Uses the game's fur, so many fuzzy animals cost some performance.", false, false, null);
+            WinterFuzzLength = cat.CreateEntry("WinterFuzzLength", 1f, "Winter fuzz length",
+                "How long the winter fuzz gets (0.1 - 3).", false, false, null);
+            MatingDisplay = cat.CreateEntry("MatingDisplay", true, "Mating season colours",
+                "During their mating season, grown-up animals show brighter, richer pattern colours (fading in and out). Only on screen: nothing is saved into the animal.", false, false, null);
+            MatingDisplayStrength = cat.CreateEntry("MatingDisplayStrength", 1f, "Mating season colour strength",
+                "How strong the mating season colours are: 0 = off, 1 = normal, 2 = double.", false, false, null);
+            MatingDisplayWho = cat.CreateEntry("MatingDisplayWho", "Males", "Who shows mating season colours",
+                "Males | Both", false, false, null);
+            MatingDisplayChannels = cat.CreateEntry("MatingDisplayChannels", "AB", "Which pattern colours brighten",
+                "AB = pattern A and B | A | B. The secondary colour (mouth, claws) and the eyes never change.", false, false, null);
+            // Write the settings now, so players can find them (e.g. PrepareForUninstall) before they ever quit the game.
+            try { cat.SaveToFile(false); } catch { }
         }
     }
 
@@ -150,11 +187,19 @@ namespace PKSkinLoader
 
         public override void OnUpdate()
         {
+            Perf.Frame();
+            long perfT = Perf.Begin();
+            try { UpdateParts(); } finally { Perf.End("update", perfT); }
+        }
+
+        private void UpdateParts()
+        {
             // Backup trigger: set skins up as soon as the animal database exists (normally done right before a save loads).
             if (!SkinInjector.Injected && Time.frameCount % 60 == 0) SkinInjector.EnsureInjected("game started", false);
             SkinDumper.OnUpdate();
             if (Config.ReloadKey != null && Input.GetKeyDown(Config.ReloadKey.Value)) Reload();
-            SkinPanel.OnUpdate();
+            long t = Perf.Begin(); SkinPanel.OnUpdate(); Perf.End("panel", t);
+            t = Perf.Begin(); MatingColours.Tick(); Perf.End("mating", t);
         }
 
         private static void ReportScan()

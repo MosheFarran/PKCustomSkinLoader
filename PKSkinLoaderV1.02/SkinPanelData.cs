@@ -362,7 +362,10 @@ namespace PKSkinLoader
         public float? IridescenceStrength;
         public float? FurLength;
         public string FurCoverage;
-        public bool Empty { get { return Droop == null && Iridescence == null && IridescenceStrength == null && FurLength == null && FurCoverage == null; } }
+        public string FurAge;
+        public bool? SeasonalCoat;
+        public bool? MatingDisplay;
+        public bool Empty { get { return Droop == null && Iridescence == null && IridescenceStrength == null && FurLength == null && FurCoverage == null && FurAge == null && SeasonalCoat == null && MatingDisplay == null; } }
     }
 
     /// <summary>UserData/PKSkinLoader/vanilla-tweaks.json: { "Gallimimus": { "Allium": { "fuzzDroopiness": [0,-10,0] } } }</summary>
@@ -405,8 +408,14 @@ namespace PKSkinLoader
                         if (st != null && (st.Type == JTokenType.Float || st.Type == JTokenType.Integer)) t.IridescenceStrength = (float)st;
                         var fl = j["furLength"];
                         if (fl != null && (fl.Type == JTokenType.Float || fl.Type == JTokenType.Integer)) t.FurLength = (float)fl;
+                        var sc = j["seasonalCoat"];
+                        if (sc != null && sc.Type == JTokenType.Boolean) t.SeasonalCoat = (bool)sc;
+                        var md = j["matingDisplay"];
+                        if (md != null && md.Type == JTokenType.Boolean) t.MatingDisplay = (bool)md;
                         var fc = j["furCoverage"];
                         if (fc != null && fc.Type == JTokenType.String) { string v = ((string)fc).ToLowerInvariant(); if (v == "baby" || v == "body" || v == "none") t.FurCoverage = v; }
+                        var fa = j["furAge"];
+                        if (fa != null && fa.Type == JTokenType.String) { string v = ((string)fa).ToLowerInvariant(); if (v == "young" || v == "grown") t.FurAge = v; }
                         if (!t.Empty) Map[sp.Name + "|" + sk.Name] = t;
                     }
                 }
@@ -431,6 +440,9 @@ namespace PKSkinLoader
                 if (t.IridescenceStrength.HasValue) j["iridescenceStrength"] = Math.Round(t.IridescenceStrength.Value, 2);
                 if (t.FurLength.HasValue) j["furLength"] = Math.Round(t.FurLength.Value, 2);
                 if (t.FurCoverage != null) j["furCoverage"] = t.FurCoverage;
+                if (t.FurAge != null) j["furAge"] = t.FurAge;
+                if (t.SeasonalCoat.HasValue) j["seasonalCoat"] = t.SeasonalCoat.Value;
+                if (t.MatingDisplay.HasValue) j["matingDisplay"] = t.MatingDisplay.Value;
                 spObj[skin] = j;
             }
             Directory.CreateDirectory(Path.GetDirectoryName(FilePath));
@@ -478,11 +490,14 @@ namespace PKSkinLoader
     {
         public float? FurLength;          // multiplier on top of the skin's
         public string FurCoverage;        // baby / body / none
+        public string FurAge;             // young / grown (null = like its skin)
         public Vector3? Droop;
         public float? IridescenceStrength;
         public string Name;               // just for reading the file
         public string InheritedFrom;      // "Mother & Father" names when it came from its parents
-        public bool Empty { get { return FurLength == null && FurCoverage == null && Droop == null && IridescenceStrength == null; } }
+        public bool? SeasonalCoat;        // climate/season coat for this animal (null = like its skin)
+        public bool? MatingDisplay;       // mating-season colours for this animal (null = like its skin)
+        public bool Empty { get { return FurLength == null && FurCoverage == null && FurAge == null && Droop == null && IridescenceStrength == null && SeasonalCoat == null && MatingDisplay == null; } }
     }
 
     /// <summary>
@@ -544,8 +559,11 @@ namespace PKSkinLoader
                     var t = new AnimalTweak();
                     var v = j["furLength"]; if (v != null && v.Type != JTokenType.Null) t.FurLength = (float)v;
                     v = j["furCoverage"]; if (v != null && v.Type == JTokenType.String) t.FurCoverage = (string)v;
+                    v = j["furAge"]; if (v != null && v.Type == JTokenType.String) t.FurAge = (string)v;
                     var d = j["fuzzDroopiness"] as JArray; if (d != null && d.Count == 3) t.Droop = new Vector3((float)d[0], (float)d[1], (float)d[2]);
                     v = j["iridescenceStrength"]; if (v != null && v.Type != JTokenType.Null) t.IridescenceStrength = (float)v;
+                    v = j["seasonalCoat"]; if (v != null && v.Type == JTokenType.Boolean) t.SeasonalCoat = (bool)v;
+                    v = j["matingDisplay"]; if (v != null && v.Type == JTokenType.Boolean) t.MatingDisplay = (bool)v;
                     v = j["name"]; if (v != null) t.Name = (string)v;
                     v = j["inheritedFrom"]; if (v != null) t.InheritedFrom = (string)v;
                     if (!t.Empty) { Map[id] = t; Checked.Add(id); }
@@ -571,8 +589,11 @@ namespace PKSkinLoader
                     if (t.Name != null) j["name"] = t.Name;
                     if (t.FurLength.HasValue) j["furLength"] = Math.Round(t.FurLength.Value, 2);
                     if (t.FurCoverage != null) j["furCoverage"] = t.FurCoverage;
+                    if (t.FurAge != null) j["furAge"] = t.FurAge;
                     if (t.Droop.HasValue) j["fuzzDroopiness"] = new JArray(Math.Round(t.Droop.Value.x, 2), Math.Round(t.Droop.Value.y, 2), Math.Round(t.Droop.Value.z, 2));
                     if (t.IridescenceStrength.HasValue) j["iridescenceStrength"] = Math.Round(t.IridescenceStrength.Value, 2);
+                    if (t.SeasonalCoat.HasValue) j["seasonalCoat"] = t.SeasonalCoat.Value;
+                    if (t.MatingDisplay.HasValue) j["matingDisplay"] = t.MatingDisplay.Value;
                     if (t.InheritedFrom != null) j["inheritedFrom"] = t.InheritedFrom;
                     animals[kv.Key.ToString()] = j;
                 }
@@ -679,6 +700,7 @@ namespace PKSkinLoader
             var c = new AnimalTweak();
             c.FurLength = MixMultiplier(m != null ? m.FurLength : null, f != null ? f.FurLength : null);
             c.FurCoverage = Pick(m != null ? m.FurCoverage : null, f != null ? f.FurCoverage : null);
+            c.FurAge = Pick(m != null ? m.FurAge : null, f != null ? f.FurAge : null);
             c.Droop = MixVector(m != null ? m.Droop : null, f != null ? f.Droop : null);
             c.IridescenceStrength = MixValue(m != null ? m.IridescenceStrength : null, f != null ? f.IridescenceStrength : null, 0.1f, 0f, 1f);
             SkinModBase.Log.Msg("[Genes] " + child.Name + " (" + age.ToString("0.0") + " months): mother " + (m != null ? "has" : "has no") + " own look, father "

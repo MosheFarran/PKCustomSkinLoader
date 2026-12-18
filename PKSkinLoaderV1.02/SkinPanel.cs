@@ -64,6 +64,7 @@ namespace PKSkinLoader
             try
             {
                 if (Config.PanelKey != null && Input.GetKeyDown(Config.PanelKey.Value) && !Typing()) Toggle();
+                BloodlinesWatch();
                 if (!IsOpen) return;
 
                 if (_reloadAt > 0 && Time.unscaledTime >= _reloadAt) { _reloadAt = -1; SkinModBase.Reload(); }
@@ -98,9 +99,30 @@ namespace PKSkinLoader
             if (IsOpen && !_busy) Refresh();
         }
 
+        // Creative Bloodlines: its windows sit where this panel does, so the panel steps aside while one is open and comes back after.
+        private static bool _hiddenForBloodlines, _bloodlinesWasOpen;
+        private static float _bloodlinesPollAt;
+
+        private static void BloodlinesWatch()
+        {
+            if (Time.unscaledTime < _bloodlinesPollAt) return;
+            _bloodlinesPollAt = Time.unscaledTime + 0.2f;
+            if (!Bloodlines.Present) { _bloodlinesPollAt = Time.unscaledTime + 5f; return; }
+            bool open = Bloodlines.AnyOpen();
+            if (open && !_bloodlinesWasOpen && IsOpen) { _canvasGo.SetActive(false); _hiddenForBloodlines = true; }
+            else if (!open && _bloodlinesWasOpen && _hiddenForBloodlines)
+            {
+                _hiddenForBloodlines = false;
+                if (!IsOpen && _canvasGo != null) _canvasGo.SetActive(true);
+            }
+            _bloodlinesWasOpen = open;
+        }
+
         private static void Toggle()
         {
+            _hiddenForBloodlines = false;
             if (IsOpen) { _canvasGo.SetActive(false); return; }
+            if (Bloodlines.Present && Bloodlines.AnyOpen()) { Bloodlines.CloseAll(); _bloodlinesWasOpen = false; }
             if (_canvasGo == null) Build();
             _canvasGo.SetActive(true);
             try
@@ -400,9 +422,33 @@ namespace PKSkinLoader
 
         private static void Show(Mode m)
         {
+            if (m == Mode.Wizard && _mode != Mode.Wizard)
+            {
+                // Start from the species you're looking at, not whichever one the wizard had last time
+                // (Psittacosaurus sp. went to Psittacosaurus mongoliensis that way).
+                var cur = ViewedSpecies();
+                if (cur != null && (_wzSpecies == null || _wzSpecies.name != cur.name)) { _wzSpecies = cur; _wzBase = -1; }
+            }
             _mode = m;
             if (m == Mode.Wizard && _wzSpecies == null) _wzSpecies = _selSpecies ?? (_entries.Count > 0 ? _entries[0].Species : null);
             Render();
+        }
+
+        /// <summary>The species on screen right now: the picked species, the selected skin's, or the selected animal's.</summary>
+        private static BaseAnimalData ViewedSpecies()
+        {
+            try
+            {
+                if (_mode == Mode.Animal && _animal != null && _animal.BaseData != null)
+                    return _species.FirstOrDefault(x => x.name == _animal.BaseData.name) ?? _animal.BaseData;
+                if (_selSpecies != null) return _selSpecies;
+                BaseAnimalData vsp; int vidx;
+                if (ParseV(_selId, out vsp, out vidx)) return vsp;
+                var e = Selected;
+                if (e != null) return e.Species;
+            }
+            catch { }
+            return null;
         }
 
         // ================================================================== data
@@ -702,8 +748,8 @@ namespace PKSkinLoader
             UI.Size(top, 150);
             var pic = UI.Picture(top, CardOf(e), Theme.Track);
             UI.Place(pic.rectTransform, 0, 0, 150, 150);
-            var name = UI.Text(top, e.Name, 24, Theme.Text, true, TextAlignmentOptions.TopLeft);
-            UI.Place(name.rectTransform, 166, 2, RightW - 200, 32);
+            var name = UI.Text(top, e.Name, 22, Theme.Text, true, TextAlignmentOptions.TopLeft);
+            UI.Place(name.rectTransform, 166, 0, RightW - 200, 40);   // 40 high: TMP hides a line that doesn't fit (Ellipsis)
             name.enableWordWrapping = false;
             var lines = new List<string>();
             if (e.Author != null) lines.Add("by " + e.Author);
@@ -711,7 +757,7 @@ namespace PKSkinLoader
             lines.Add(src.Disabled ? "<color=#e07070>Switched off</color>" : "<color=#8fe06a>On</color>" + (e.Wearing > 0 ? "  |  " + e.Wearing + " animal(s) in this park" : ""));
             if (e.Slot >= 0) lines.Add("<color=#8b9199>Skin slot #" + e.Slot + (src.Legacy ? "  |  flat files" : "") + "</color>");
             var info = UI.Text(top, string.Join("\n", lines.ToArray()), 15, Theme.TextDim, false, TextAlignmentOptions.TopLeft);
-            UI.Place(info.rectTransform, 166, 38, RightW - 200, 112);
+            UI.Place(info.rectTransform, 166, 40, RightW - 200, 112);
 
             // ---- quick tools
             var tools = Row(c, 38);
@@ -783,6 +829,10 @@ namespace PKSkinLoader
             FurSection(c, e.Species, src.FurCoverage, src.FurLength,
                 v => Saved(SkinFiles.SetSetting(src, "furCoverage", v == null ? null : new JValue(v))),
                 v => Saved(SkinFiles.SetSetting(src, "furLength", v == null ? null : new JValue(Math.Round(v.Value, 2)))));
+            FurAgeChoice(c, src.FurAge, false, v => Saved(SkinFiles.SetSetting(src, "furAge", v == null ? null : new JValue(v))));
+            FurMapButtons(c, e);
+            SeasonalSection(c, e.Species, src.SeasonalCoat, false, v => Saved(SkinFiles.SetSetting(src, "seasonalCoat", v == null ? null : new JValue(v.Value))));
+            MatingSection(c, src.MatingDisplay, false, v => Saved(SkinFiles.SetSetting(src, "matingDisplay", v == null ? null : new JValue(v.Value))));
 
             // ---- fur droop
             Section(c, "Fur droop", "How fur and fuzz hang. Up / down is the one you'll see most. Changes right away.");
@@ -823,8 +873,8 @@ namespace PKSkinLoader
             UI.Size(top, 150);
             var pic = UI.Picture(top, skin.skinThumbnail, Theme.Track);
             UI.Place(pic.rectTransform, 0, 0, 150, 150);
-            var name = UI.Text(top, skin.skinName, 24, Theme.Text, true, TextAlignmentOptions.TopLeft);
-            UI.Place(name.rectTransform, 166, 2, RightW - 200, 32);
+            var name = UI.Text(top, skin.skinName, 22, Theme.Text, true, TextAlignmentOptions.TopLeft);
+            UI.Place(name.rectTransform, 166, 0, RightW - 200, 40);   // 40 high: TMP hides a line that doesn't fit (Ellipsis)
             name.enableWordWrapping = false;
             var lines = new List<string>();
             lines.Add("Vanilla skin");
@@ -832,7 +882,7 @@ namespace PKSkinLoader
             lines.Add(t.Empty ? "<color=#8b9199>Unchanged</color>" : "<color=#f0b75a>Changed by you</color>");
             if (wearing > 0) lines.Add("<color=#8fe06a>" + wearing + " animal(s) in this park</color>");
             var info = UI.Text(top, string.Join("\n", lines.ToArray()), 15, Theme.TextDim, false, TextAlignmentOptions.TopLeft);
-            UI.Place(info.rectTransform, 166, 38, RightW - 200, 112);
+            UI.Place(info.rectTransform, 166, 40, RightW - 200, 112);
 
             var tools = Row(c, 38);
             UI.Button(tools, "Make a custom skin from it", Theme.Green, () =>
@@ -842,7 +892,7 @@ namespace PKSkinLoader
                 Show(Mode.Wizard);
             }, 15);
             if (!t.Empty)
-                UI.Button(tools, "Reset to vanilla", Theme.Red, () => Saved(VanillaTweaks.Change(sp, skin, x => { x.Droop = null; x.Iridescence = null; x.IridescenceStrength = null; x.FurLength = null; x.FurCoverage = null; })), 15);
+                UI.Button(tools, "Reset to vanilla", Theme.Red, () => Saved(VanillaTweaks.Change(sp, skin, x => { x.Droop = null; x.Iridescence = null; x.IridescenceStrength = null; x.FurLength = null; x.FurCoverage = null; x.FurAge = null; x.SeasonalCoat = null; x.MatingDisplay = null; })), 15);
 
             if (HasIridescence(sp, null))
             {
@@ -860,6 +910,12 @@ namespace PKSkinLoader
             FurSection(c, sp, t.FurCoverage, t.FurLength,
                 v => Saved(VanillaTweaks.Change(sp, skin, x => x.FurCoverage = v)),
                 v => Saved(VanillaTweaks.Change(sp, skin, x => x.FurLength = v.HasValue ? (float?)(float)Math.Round(v.Value, 2) : null)));
+            FurAgeChoice(c, t.FurAge, false, v => Saved(VanillaTweaks.Change(sp, skin, x => x.FurAge = v)));
+            var fr = Row(c, 34);
+            UI.Button(fr, "Export fur map", Theme.Button, () => { string f; FurExported(FurMaps.ExportVanilla(sp, skin, t.FurCoverage, out f), f); }, 14);
+            UI.Para(c, "Black and white: white = fur, black = bare. To use your own, make a custom skin from it.", 13, Theme.TextMuted);
+            SeasonalSection(c, sp, t.SeasonalCoat, false, v => Saved(VanillaTweaks.Change(sp, skin, x => x.SeasonalCoat = v)));
+            MatingSection(c, t.MatingDisplay, false, v => Saved(VanillaTweaks.Change(sp, skin, x => x.MatingDisplay = v)));
 
             Section(c, "Fur droop", "How fur and fuzz hang. Up / down is the one you'll see most. Changes right away.");
             Vector3 d = t.Droop ?? (bv != null ? bv.adultFuzzDroopiness : Vector3.zero);
@@ -882,6 +938,85 @@ namespace PKSkinLoader
         }
 
         /// <summary>Fur coverage + length controls (custom skins, vanilla skins and single animals).</summary>
+        /// <summary>Seasonal coat: thicker in the cold and in winter, thinner in the heat (and winter fuzz on bald species).</summary>
+        private static void SeasonalSection(Transform c, BaseAnimalData sp, bool? value, bool animal, Action<bool?> set)
+        {
+            string def = animal ? "Like its skin" : "Default (" + (ClimateCoats.Enabled ? "on" : "off") + ")";
+            Section(c, "Seasonal coat", animal
+                ? "Grows a thicker coat in cold habitats and in winter, a thinner one in the heat. Choose for this animal only."
+                : "Animals wearing this skin grow a thicker coat in cold habitats and in winter, a thinner one in the heat.");
+            UI.Segmented(c, new[] { def, "On", "Off" }, value == null ? 0 : value.Value ? 1 : 2,
+                i => set(i == 0 ? (bool?)null : i == 1), 32);
+            if (animal || sp == null) return;
+
+            // winter fuzz map (bald species), shared by every skin of the species
+            UI.Para(c, "<color=#8b9199>Winter fuzz map:</color> " + FurMaps.WinterState(sp), 14, Theme.TextDim);
+            var r = Row(c, 34);
+            UI.Button(r, "Export", Theme.Button, () => { string f; FurExported(FurMaps.ExportWinter(sp, out f), f); }, 14);
+            UI.Button(r, "Use my map...", Theme.Button, () =>
+            {
+                string f = FileDialog.OpenPng("Choose your winter fuzz map (white = fuzz, black = bare)", FurMaps.SpeciesDir(sp));
+                if (f != null) Saved(FurMaps.UseWinter(sp, f));
+            }, 14);
+            if (FurMaps.YourWinter(sp) != null)
+                UI.Button(r, "Automatic again", Theme.Red, () => Saved(FurMaps.ResetWinter(sp)), 14);
+            UI.Para(c, "For bald species: where the winter fuzz grows, for every skin of this species. White = fuzz, black = bare.", 13, Theme.TextMuted);
+        }
+
+        /// <summary>Mating season colours: brighter pattern A/B colours while in season.</summary>
+        private static void MatingSection(Transform c, bool? value, bool animal, Action<bool?> set)
+        {
+            string def = animal ? "Like its skin" : "Default (" + (Config.MatingDisplay == null || Config.MatingDisplay.Value ? "on" : "off") + ")";
+            string who = Config.MatingDisplayWho != null && Config.MatingDisplayWho.Value.Trim().StartsWith("b", StringComparison.OrdinalIgnoreCase) ? "Grown-ups" : "Grown-up males";
+            Section(c, "Mating season colours", (animal ? "Its" : who + " wearing this skin get") + (animal ? " pattern colours get richer and brighter during its mating season" : " richer, brighter pattern colours during their mating season")
+                + ", fading in and out. Mouth, claws and eyes stay as they are. Only on screen - nothing is saved into the animal.");
+            UI.Segmented(c, new[] { def, "On", "Off" }, value == null ? 0 : value.Value ? 1 : 2,
+                i => set(i == 0 ? (bool?)null : i == 1), 32);
+        }
+
+        private static void FurExported(string err, string file)
+        {
+            if (err != null) { Toast(err, Theme.Amber, 9f); return; }
+            SkinFiles.OpenFolder(Path.GetDirectoryName(file), file);
+            Toast("Exported - white = fur, black = bare. The _guide picture shows the skin underneath.", Theme.GreenLight, 7f);
+        }
+
+        /// <summary>Export / use / remove a skin's own black-and-white fur maps.</summary>
+        private static void FurMapButtons(Transform c, PanelEntry e)
+        {
+            bool own = FurMaps.HasOwn(e, false), ownBaby = FurMaps.HasOwn(e, true);
+            UI.Para(c, "<color=#8b9199>Fur map:</color> " + (own ? "<color=#8fe06a>yours</color>" : "the base skin's")
+                + "  |  <color=#8b9199>baby:</color> " + (ownBaby ? "<color=#8fe06a>yours</color>" : own ? "yours (same as adult)" : "the base skin's"), 14, Theme.TextDim);
+            var r = Row(c, 34);
+            UI.Button(r, "Export fur map", Theme.Button, () => { string f; FurExported(FurMaps.ExportSkin(e, out f), f); }, 14);
+            if (!e.Src.Legacy)
+            {
+                UI.Button(r, "Use my fur map...", Theme.Button, () => PickFurMap(e, false), 14);
+                if (own) UI.Button(r, "Remove mine", Theme.Red, () => Saved(FurMaps.RemoveFromSkin(e, false)), 14);
+                var r2 = Row(c, 34);
+                UI.Button(r2, "Use my baby fur map...", Theme.Button, () => PickFurMap(e, true), 14);
+                if (ownBaby) UI.Button(r2, "Remove baby's", Theme.Red, () => Saved(FurMaps.RemoveFromSkin(e, true)), 14);
+            }
+            UI.Para(c, "Black and white: white = fur, black = bare, grey = shorter. Your map is copied into the skin as fur.png"
+                + " and Fur is set to Skin's own. Old ones are kept as .png.bak.", 13, Theme.TextMuted);
+        }
+
+        private static void PickFurMap(PanelEntry e, bool infant)
+        {
+            string f = FileDialog.OpenPng(infant ? "Choose the baby fur map (white = fur, black = bare)" : "Choose your fur map (white = fur, black = bare)",
+                FurMaps.SpeciesDir(e.Species));
+            if (f != null) Saved(FurMaps.UseForSkin(e, f, infant));
+        }
+
+        /// <summary>Which ages have the coat: all, only babies (they grow out of it) or only grown-ups (they grow into it).</summary>
+        private static void FurAgeChoice(Transform c, string value, bool animal, Action<string> set)
+        {
+            UI.Para(c, "Which ages: fluffy babies that grow out of their coat, or bald babies that grow into it. The change is gradual as they grow.", 13, Theme.TextMuted);
+            string[] vals = { null, "young", "grown" };
+            int sel = Math.Max(0, Array.IndexOf(vals, value));
+            UI.Segmented(c, new[] { animal ? "Like its skin" : "All ages", "Babies only", "Grown-ups only" }, sel, i => set(vals[i]), 32);
+        }
+
         private static void FurSection(Transform c, BaseAnimalData sp, string coverage, float? length, Action<string> setCoverage, Action<float?> setLength)
         {
             bool? capable = null;
@@ -961,12 +1096,15 @@ namespace PKSkinLoader
             RenderAnimal();
         }
 
+        private static string _animalTab = "Look";
+
         private static void RenderAnimal()
         {
             if (_canvasGo == null) return;
             var a = _animal;
             ulong id = a != null ? AnimalTweaks.IdOf(a) : 0;
-            KeepScroll(_right, "animal|" + id);
+            if (_animalTab != "Look" && !PanelApi.AnimalSections.Any(x => x.Tab == _animalTab)) _animalTab = "Look";
+            KeepScroll(_right, "animal|" + id + "|" + _animalTab);
             UI.Clear(_right);
             ScrollRect sr;
             var c = UI.Scroll(_right, 8, new RectOffset(16, 16, 14, 18), out sr);
@@ -990,14 +1128,24 @@ namespace PKSkinLoader
             try { portrait = a.Portrait; } catch { }
             var pic = UI.Picture(top, portrait, Theme.Track);
             UI.Place(pic.rectTransform, 0, 0, 150, 150);
-            var name = UI.Text(top, SafeName(a), 24, Theme.Text, true, TextAlignmentOptions.TopLeft);
-            UI.Place(name.rectTransform, 166, 2, RightW - 200, 32);
+            var name = UI.Text(top, SafeName(a), 22, Theme.Text, true, TextAlignmentOptions.TopLeft);
+            UI.Place(name.rectTransform, 166, 0, RightW - 200, 40);   // 40 high: TMP hides a line that doesn't fit (Ellipsis)
             name.enableWordWrapping = false;
             string skinName = def != null ? new PanelEntry { Def = def, Species = sp }.Name : (idx >= 0 && idx < sp.skinsData.Count ? sp.skinsData[idx].skinName : "?");
             var lines = new List<string>();
             lines.Add(SkinFiles.SpeciesLabel(sp) + "  |  " + skinName);
             try { lines.Add(a.Sex + ", " + (a.AgeMonths < 12 ? Mathf.Max(0, a.AgeMonths).ToString("0.#") + " months" : (a.AgeMonths / 12f).ToString("0.#") + " years")); } catch { }
             lines.Add(own.Empty ? "<color=#8b9199>Looks like its skin</color>" : "<color=#f0b75a>Has its own look</color>");
+            if (ClimateCoats.EnabledFor(a))
+            {
+                float cf;
+                string where = ClimateCoats.Describe(a, out cf);
+                float fz = ClimateCoats.FuzzAmount(a);
+                if (where != null && fz >= 0)
+                    lines.Add("<color=#8b9199>Winter fuzz " + Mathf.RoundToInt(fz * 100f) + "% (" + where + ")</color>");
+                else if (where != null)
+                    lines.Add("<color=#8b9199>Coat " + (cf >= 1 ? "+" : "") + Mathf.RoundToInt((cf - 1f) * 100f) + "% (" + where + ")</color>");
+            }
             if (own.InheritedFrom != null) lines.Add("<color=#8fe06a>Inherited from " + own.InheritedFrom + "</color>");
             else
             {
@@ -1005,7 +1153,7 @@ namespace PKSkinLoader
                 if (parents != null) lines.Add("<color=#8b9199>" + parents + (SkinModBase.Verbose ? "  [id " + id + ", " + AnimalTweaks.Status(a) + "]" : "") + "</color>");
             }
             var info = UI.Text(top, string.Join("\n", lines.ToArray()), 15, Theme.TextDim, false, TextAlignmentOptions.TopLeft);
-            UI.Place(info.rectTransform, 166, 38, RightW - 200, 112);
+            UI.Place(info.rectTransform, 166, 40, RightW - 200, 112);
 
             var tools = Row(c, 38);
             UI.Button(tools, "Edit its skin", Theme.Button, () =>
@@ -1015,13 +1163,44 @@ namespace PKSkinLoader
                 _selId = def != null ? sp.name + "|" + def.Source.Location : VId(_selSpecies, idx);
                 Render();
             }, 15);
+            if (Bloodlines.Present)
+            {
+                var bl = Row(c, 34);
+                var an = a as Animal;
+                if (Bloodlines.HasGenetics)
+                    UI.Button(bl, "Appearance Genetics", Theme.Button, () => { var err = Bloodlines.OpenGenetics(); if (err != null) Toast(err, Theme.Amber, 6f); }, 14);
+                if (Bloodlines.HasTree)
+                    UI.Button(bl, "Family Tree", Theme.Button, () => { var err = Bloodlines.OpenTree(an); if (err != null) Toast(err, Theme.Amber, 6f); }, 14);
+            }
             if (!own.Empty)
-                UI.Button(tools, "Reset to its skin's look", Theme.Red, () => AnimalChanged(x => { x.FurLength = null; x.FurCoverage = null; x.Droop = null; x.IridescenceStrength = null; x.InheritedFrom = null; }), 15);
+                UI.Button(tools, "Reset to its skin's look", Theme.Red, () => AnimalChanged(x => { x.FurLength = null; x.FurCoverage = null; x.Droop = null; x.IridescenceStrength = null; x.SeasonalCoat = null; x.MatingDisplay = null; x.FurAge = null; x.InheritedFrom = null; }), 15);
+
+            // ---- tabs: the look (this mod) and one per section added by other mods
+            if (PanelApi.AnimalSections.Count > 0)
+            {
+                var tabs = new List<string> { "Look" };
+                foreach (var ext in PanelApi.AnimalSections) if (!tabs.Contains(ext.Tab)) tabs.Add(ext.Tab);
+                UI.Size(UI.Rect("Gap", c), 2);
+                UI.Segmented(c, tabs.ToArray(), Math.Max(0, tabs.IndexOf(_animalTab)), i => { _animalTab = tabs[i]; RenderAnimal(); }, 34);
+                if (_animalTab != "Look")
+                {
+                    foreach (var ext in PanelApi.AnimalSections.Where(x => x.Tab == _animalTab).ToArray())
+                    {
+                        try { ext.Build(new PanelBuilder(c), a); }
+                        catch (Exception ex) { SkinModBase.ErrorOnce("ext-" + ext.Id, "[Panel] Section '" + ext.Id + "' failed: " + ex); }
+                    }
+                    return;
+                }
+            }
 
             // ---- fur
             FurSection(c, sp, own.FurCoverage, own.FurLength,
                 v => AnimalChanged(x => x.FurCoverage = v),
                 v => AnimalChanged(x => x.FurLength = v.HasValue ? (float?)(float)Math.Round(v.Value, 2) : null));
+            FurAgeChoice(c, own.FurAge, true, v => AnimalChanged(x => x.FurAge = v));
+            SeasonalSection(c, null, own.SeasonalCoat, true, v => AnimalChanged(x => x.SeasonalCoat = v));
+            MatingSection(c, own.MatingDisplay, true, v => AnimalChanged(x => x.MatingDisplay = v));
+            UI.Para(c, "<color=#8b9199>Now:</color> " + MatingColours.Describe(a), 14, Theme.TextDim);
 
             // ---- droop
             Vector3 skinDroop = Vector3.zero;
@@ -1058,13 +1237,6 @@ namespace PKSkinLoader
                     val => AnimalChanged(x => x.IridescenceStrength = (float)Math.Round(val, 2)));
                 if (own.IridescenceStrength != null)
                     UI.Size(UI.Button(c, "Reset shimmer", Theme.Button, () => AnimalChanged(x => x.IridescenceStrength = null), 14), 32);
-            }
-
-            // ---- sections added by other mods (PanelApi)
-            foreach (var ext in PanelApi.AnimalSections.ToArray())
-            {
-                try { ext.Build(new PanelBuilder(c), a); }
-                catch (Exception ex) { SkinModBase.ErrorOnce("ext-" + ext.Id, "[Panel] Section '" + ext.Id + "' failed: " + ex); }
             }
 
             var gap = UI.Rect("Gap", c); UI.Size(gap, 6);
@@ -1284,6 +1456,7 @@ namespace PKSkinLoader
 
             UI.Para(c, "New " + SkinFiles.SpeciesLabel(_wzSpecies) + " skin", 24, Theme.Text, true);
             UI.Para(c, "Starting from: " + _wzSpecies.skinsData[_wzBase].skinName, 15, Theme.TextDim);
+            UI.Para(c, "<color=#8b9199>Species folder:</color> " + _wzSpecies.name, 14, Theme.TextDim);
 
             Section(c, "Name", "Shown in the nursery. Pick it carefully - renaming later gives the skin a new slot.");
             UI.Input(c, "e.g. Ember", _wzName, v => _wzName = v);

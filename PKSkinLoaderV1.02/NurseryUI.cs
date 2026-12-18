@@ -18,6 +18,7 @@ namespace PKSkinLoader
             if (nursery == null) return;
             SkinApplier.Nursery = nursery;
             HideStandIns(nursery);
+            if (TyrantCompat.ScrollsNursery) return;   // Tyrant already makes the row scrollable
             try { FixSkinCardSizing(nursery); }
             catch (Exception ex) { SkinModBase.ErrorOnce("cards", "[Nursery] Skin row layout failed: " + ex.Message); }
         }
@@ -87,7 +88,11 @@ namespace PKSkinLoader
                     {
                         var def = SkinInjector.DefFor(data, skinIdx);
                         bool male = !virtualAnimal.Sex.ToString().Equals("Female", StringComparison.OrdinalIgnoreCase);
-                        if (def != null) SkinApplier.ApplyDef(preview, def, male);
+                        if (def != null)
+                        {
+                            SkinApplier.ApplyDef(preview, def, male);
+                            AutoCards.Consider(previewComp, preview, data, skinIdx, def);
+                        }
                         else SkinApplier.ApplyVanillaTweak(preview, data, skinIdx, male);
                         yield break;
                     }
@@ -113,6 +118,9 @@ namespace PKSkinLoader
 
             RectTransform cardContainer = skinToggles[0]?.transform?.parent as RectTransform;
             if (cardContainer == null) return;
+            // Another mod (Tyrant) already wrapped the row in its own scroll view - don't build a second one inside it.
+            for (Transform p = cardContainer; p != null; p = p.parent)
+                if (p.name == "TyrantSkinViewport") return;
 
             if (cardContainer.name == "ModdedScrollContent")
             {

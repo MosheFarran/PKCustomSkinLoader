@@ -1,4 +1,4 @@
-using PrehistoricKingdom;
+﻿using PrehistoricKingdom;
 using System;
 using System.Collections.Generic;
 using TMPro;
@@ -17,9 +17,9 @@ namespace PKSkinLoader
     public static class PanelApi
     {
         /// <summary>Raised when the API gains features, so other mods can check what they can use.</summary>
-        public const int Version = 3;   // 2: skin sections + nursery preview, 3: Row + RowButton
+        public const int Version = 4;   // 2: skin sections + nursery preview, 3: Row + RowButton, 4: TextField + tabs
 
-        internal class Ext { public string Id; public Action<PanelBuilder, Animal> Build; }
+        internal class Ext { public string Id; public string Tab; public Action<PanelBuilder, Animal> Build; }
         internal static readonly List<Ext> AnimalSections = new List<Ext>();
         internal class SkinExt { public string Id; public Action<PanelBuilder, BaseAnimalData, int> Build; }
         internal static readonly List<SkinExt> SkinSections = new List<SkinExt>();
@@ -57,11 +57,30 @@ namespace PKSkinLoader
         /// </summary>
         public static void AddAnimalSection(string id, Action<PanelBuilder, Animal> build)
         {
+            AddAnimalSection(id, null, build);
+        }
+
+        /// <summary>Like the above, with the name of its tab in the Animal view (one short word, e.g. "Colour").</summary>
+        public static void AddAnimalSection(string id, string tab, Action<PanelBuilder, Animal> build)
+        {
             if (string.IsNullOrEmpty(id) || build == null) return;
             AnimalSections.RemoveAll(x => x.Id == id);
-            AnimalSections.Add(new Ext { Id = id, Build = build });
+            AnimalSections.Add(new Ext { Id = id, Tab = string.IsNullOrEmpty(tab) ? TabFor(id) : tab, Build = build });
             SkinModBase.Log.Msg("[Panel] Section added by another mod: " + id);
             if (SkinPanel.IsOpen) SkinPanel.RedrawAnimal();
+        }
+
+        private static string TabFor(string id)
+        {
+            switch (id)
+            {
+                case "unclamped-colours": return "Colour";
+                case "animal-names": return "Name";
+                case "keeper-tools": return "Keeper";
+            }
+            var parts = id.Split('-', '_', ' ');
+            string w = parts[parts.Length - 1];
+            return w.Length == 0 ? id : char.ToUpperInvariant(w[0]) + w.Substring(1);
         }
 
         public static void RemoveAnimalSection(string id)
@@ -196,6 +215,20 @@ namespace PKSkinLoader
             var le = b.GetComponent<LayoutElement>() ?? b.gameObject.AddComponent<LayoutElement>();
             le.preferredWidth = width; le.minWidth = width; le.flexibleWidth = 0;
             return b;
+        }
+
+        /// <summary>
+        /// A text box with a label row above it (label may be null). <paramref name="onCommit"/> runs when the player presses
+        /// Enter or clicks away, with the new text.
+        /// </summary>
+        public TMP_InputField TextField(string label, string placeholder, string value, Action<string> onCommit, int maxLength = 120)
+        {
+            if (!string.IsNullOrEmpty(label)) UI.Para(_c, label, 14, Theme.TextDim);
+            var f = UI.Input(_c, placeholder ?? "", value ?? "", null);
+            f.characterLimit = Math.Max(1, maxLength);
+            if (onCommit != null)
+                f.onEndEdit.AddListener(v => { try { onCommit(v); } catch (Exception ex) { SkinModBase.Log.Error("[Panel] " + ex); } });
+            return f;
         }
 
         /// <summary>Empty space.</summary>

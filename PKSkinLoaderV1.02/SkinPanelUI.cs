@@ -328,13 +328,13 @@ namespace PKSkinLoader
             var fit = content.gameObject.AddComponent<ContentSizeFitter>();
             fit.verticalFit = ContentSizeFitter.FitMode.PreferredSize;
 
-            sr = area.gameObject.GetComponent<ScrollRect>() ?? area.gameObject.AddComponent<ScrollRect>();
+            sr = area.gameObject.GetComponent<ScrollRect>() ?? area.gameObject.AddComponent<PanelScroll>();
             sr.viewport = viewport;
             sr.content = content;
             sr.horizontal = false;
             sr.vertical = true;
             sr.movementType = ScrollRect.MovementType.Clamped;
-            sr.scrollSensitivity = 45;
+            sr.scrollSensitivity = 50;   // pixels per wheel notch (PanelScroll evens out the input)
             sr.inertia = false;
             return content;
         }
@@ -362,6 +362,22 @@ namespace PKSkinLoader
                 Fill(img.rectTransform, 4, 4, 4, 4);
             }
             return frame;
+        }
+    }
+
+    /// <summary>
+    /// A ScrollRect that moves the same distance per mouse-wheel notch whatever the input system reports
+    /// (the Input System can report 6 or 120 per notch, the old input 1), so lists don't jump.
+    /// </summary>
+    internal class PanelScroll : ScrollRect
+    {
+        public override void OnScroll(UnityEngine.EventSystems.PointerEventData data)
+        {
+            Vector2 d = data.scrollDelta;
+            float y = d.y;
+            if (Mathf.Abs(y) > 1f) y = Mathf.Sign(y);          // one wheel notch = one step (the Input System reports 6 or 120)
+            data.scrollDelta = new Vector2(0, y);
+            base.OnScroll(data);
         }
     }
 }

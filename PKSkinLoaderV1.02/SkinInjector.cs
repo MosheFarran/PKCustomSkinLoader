@@ -26,6 +26,7 @@ namespace PKSkinLoader
         private static bool _looked;
         private static MethodInfo _isStandIn, _isAdded;
         private static FieldInfo _done;
+        private static PropertyInfo _hasSkins;
 
         private static void Look()
         {
@@ -43,6 +44,7 @@ namespace PKSkinLoader
                 _isStandIn = AccessTools.Method(t, "IsStandIn", new[] { typeof(object) });
                 _isAdded = AccessTools.Method(t, "IsAdded", new[] { typeof(object) });
                 _done = AccessTools.Field(t, "_done");
+                _hasSkins = AccessTools.Property(t, "HasSkins");
                 SkinModBase.Log.Msg("[Compat] Tyrant framework detected - its skin numbers are respected.");
             }
             catch { }
@@ -58,6 +60,20 @@ namespace PKSkinLoader
                 Look();
                 if (_done == null) return true;
                 try { return (bool)_done.GetValue(null); } catch { return true; }
+            }
+        }
+
+        /// <summary>
+        /// True when Tyrant makes the nursery skin row scrollable itself (it does so only when it has skins installed).
+        /// Two mods rebuilding the same row leaves empty cards, so we then leave the row to Tyrant.
+        /// </summary>
+        public static bool ScrollsNursery
+        {
+            get
+            {
+                if (!Present) return false;
+                if (_hasSkins == null) return true;
+                try { return (bool)_hasSkins.GetValue(null, null); } catch { return true; }
             }
         }
 

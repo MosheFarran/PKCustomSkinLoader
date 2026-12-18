@@ -45,18 +45,19 @@ namespace PKSkinLoader
         }
     }
 
-    [HarmonyPatch(typeof(VivariumAnimal), "Load")]
+    // Update 18: Load has two versions now; the old-save one converts and calls this one, so this sees every vivarium animal.
+    [HarmonyPatch(typeof(VivariumAnimal), "Load", new[] { typeof(PrehistoricKingdom.SaveData.Versions.SaveDataModularVivariumsV1.Vivarium.Animal), typeof(ModularModuleVivarium) })]
     internal static class Patch_VivariumAnimal_Load
     {
         private static Dictionary<string, BaseAnimalData> _byId;
         public static int Preloaded;
 
-        private static void Prefix(SaveDataVivariumAnimal data)
+        private static void Prefix(PrehistoricKingdom.SaveData.Versions.SaveDataModularVivariumsV1.Vivarium.Animal data)
         {
             SkinInjector.EnsureInjected("vivarium animals loading", true);
             try
             {
-                if (data == null || string.IsNullOrEmpty(data.SpeciesID)) return;
+                if (data == null || string.IsNullOrEmpty(data.SpeciesID) || data.Genetics == null) return;
                 if (_byId == null || !_byId.ContainsKey(data.SpeciesID))
                 {
                     _byId = new Dictionary<string, BaseAnimalData>();
@@ -65,7 +66,7 @@ namespace PKSkinLoader
                 }
                 BaseAnimalData species;
                 if (_byId.TryGetValue(data.SpeciesID, out species))
-                    Preloaded += SkinApplier.Preload(species, data.CurrentSkin, data.Sex == 0);   // Sex: 0 = Male, 1 = Female
+                    Preloaded += SkinApplier.Preload(species, data.Genetics.SkinIndex, data.Sex == 0);   // Sex: 0 = Male, 1 = Female
             }
             catch (Exception ex) { SkinModBase.ErrorOnce("preload-viv", "[Preload] " + ex.Message); }
         }
@@ -111,8 +112,10 @@ namespace PKSkinLoader
     {
         private static bool Prefix(Animal __instance, ref AnimalSkinData __result)
         {
+            long t = Perf.Begin();
             try { return SkinIndexGuard.Check(__instance.BaseData, __instance.CurrentSkinIDX, ref __result); }
             catch { return true; }
+            finally { Perf.End("skin lookups", t); }
         }
     }
 
@@ -121,8 +124,10 @@ namespace PKSkinLoader
     {
         private static bool Prefix(VivariumAnimal __instance, ref AnimalSkinData __result)
         {
+            long t = Perf.Begin();
             try { return SkinIndexGuard.Check(__instance.BaseData, __instance.CurrentSkinIDX, ref __result); }
             catch { return true; }
+            finally { Perf.End("skin lookups", t); }
         }
     }
 
@@ -259,17 +264,22 @@ namespace PKSkinLoader
     [HarmonyPatch(typeof(NurseryMenuV2), "UpdateAnimalPreview")]
     internal static class Patch_Nursery_UpdateAnimalPreview
     {
+        // the preview component, kept (searching the whole scene for it on every preview update cost a lot in a big park)
+        private static AnimalPreviewComponent _comp;
+
         private static void Postfix(NurseryMenuV2 __instance)
         {
+            long t = Perf.Begin();
             NurseryUI.Refresh(__instance);
             try
             {
                 var va = __instance.CurrentPreviewVirtualAnimalSafe();
-                var comp = UnityEngine.Object.FindObjectOfType<AnimalPreviewComponent>();
-                if (va != null && comp != null) NurseryUI.PaintPreview(comp, va);
+                if (_comp == null || !_comp.isActiveAndEnabled) _comp = UnityEngine.Object.FindObjectOfType<AnimalPreviewComponent>();
+                if (va != null && _comp != null) NurseryUI.PaintPreview(_comp, va);
                 if (va != null) SkinPanel.FollowNursery(va.OwnAD, va.skinIdx);
             }
             catch { }
+            Perf.End("nursery", t);
         }
     }
 
