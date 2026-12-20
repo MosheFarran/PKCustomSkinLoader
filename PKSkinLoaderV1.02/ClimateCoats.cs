@@ -35,8 +35,10 @@ namespace PKSkinLoader
             { ClimateDatabase.Biome.Grassland, 0.8f }, { ClimateDatabase.Biome.Scrubland, 0.5f }, { ClimateDatabase.Biome.Tropical, 0.2f }, { ClimateDatabase.Biome.Desert, 0.3f },
         };
 
-        // Coat per month, January..December (northern seasons): full winter coat Dec-Feb, shedding in spring, short in summer.
+        // Coat per month, January..December on a northern map (shifted to fit the map's own winter): full winter coat Dec-Feb, shedding in spring, short in summer.
         private static readonly float[] MonthFactors = { 1.25f, 1.25f, 1.15f, 1.0f, 0.9f, 0.85f, 0.85f, 0.85f, 0.95f, 1.05f, 1.15f, 1.25f };
+
+        private static readonly string[] MonthNames = { "January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December" };
 
         public static bool Enabled { get { return Config.ClimateCoats == null || Config.ClimateCoats.Value; } }
         private static float Strength { get { return Config.ClimateCoatStrength != null ? Mathf.Clamp(Config.ClimateCoatStrength.Value, 0f, 3f) : 1f; } }
@@ -56,7 +58,7 @@ namespace PKSkinLoader
             if (map != null) map = map.Replace(" Climate", "");
             float temp = Temperature;
             return (names.Count > 0 ? string.Join(", ", names.ToArray()) : "no habitat") + (season != null ? ", " + season : "")
-                + (map != null ? ", " + map + " map" : "") + (!float.IsNaN(temp) ? ", " + TempText(temp) : "");
+                + (map != null ? ", " + map + " map" : "") + (!float.IsNaN(temp) ? ", average " + TempText(temp) : "");
         }
 
         private static ClimateDatabase.Biome BiomesOf(Animal a)
@@ -81,12 +83,57 @@ namespace PKSkinLoader
             catch { return -1; }
         }
 
+        // Update 18: every map climate has its own seasons (southern maps have winter in June-August, some only wet and dry seasons).
+        private static PKWeatherContainerData _climate;
+        private static float _midwinter;        // the middle of winter, as a month number (0 = January); MonthFactors shifts with it
+        private static bool _noWinter;          // only wet/dry seasons: the calendar doesn't change coats
+
         private static string SeasonName()
         {
             float m = MonthNow();
             if (m < 0) return null;
-            int i = (int)m % 12;
-            return i == 11 || i <= 1 ? "winter" : i <= 4 ? "spring" : i <= 7 ? "summer" : "autumn";
+            ReadMap();
+            if (_climate == null) return null;
+            switch (_climate.GetSeason((int)m % 12))
+            {
+                case PKWeatherDatabase.Season.Winter: return "winter";
+                case PKWeatherDatabase.Season.Spring: return "spring";
+                case PKWeatherDatabase.Season.Summer: return "summer";
+                case PKWeatherDatabase.Season.Autumn: return "autumn";
+                case PKWeatherDatabase.Season.WetSeason: return "wet season";
+                case PKWeatherDatabase.Season.DrySeason: return "dry season";
+                default: return null;
+            }
+        }
+
+        /// <summary>Finds the middle of this climate's winter (or of its summer, half a year off), so the coat calendar fits the map.</summary>
+        private static void ReadSeasons(PKWeatherContainerData c)
+        {
+            float wx = 0, wy = 0, sx = 0, sy = 0;
+            int winters = 0, summers = 0;
+            for (int i = 0; i < 12; i++)
+            {
+                // months on a circle, so December and January are neighbours
+                float angle = i / 12f * Mathf.PI * 2f, x = Mathf.Cos(angle), y = Mathf.Sin(angle);
+                var s = c.GetSeason(i);
+                if (s == PKWeatherDatabase.Season.Winter) { wx += x; wy += y; winters++; }
+                else if (s == PKWeatherDatabase.Season.Summer) { sx += x; sy += y; summers++; }
+            }
+            _noWinter = false;
+            if (winters > 0 && winters < 12) _midwinter = Mathf.Repeat(Mathf.Atan2(wy, wx) / (Mathf.PI * 2f) * 12f, 12f);
+            else if (winters == 12) _midwinter = c.name.IndexOf("Southern", StringComparison.OrdinalIgnoreCase) >= 0 ? 6f : 0f;   // seasons not filled in
+            else if (summers > 0 && summers < 12) _midwinter = Mathf.Repeat(Mathf.Atan2(sy, sx) / (Mathf.PI * 2f) * 12f + 6f, 12f);
+            else _noWinter = true;
+        }
+
+        /// <summary>The time of year's part: 1.25 in the middle of winter, 0.85 in summer, changing gradually.</summary>
+        private static float SeasonFactor(float m)
+        {
+            ReadMap();
+            if (m < 0 || _noWinter) return 1f;
+            float s = Mathf.Repeat(m - _midwinter, 12f);
+            int i = (int)s % 12;
+            return Mathf.Lerp(MonthFactors[i], MonthFactors[(i + 1) % 12], s - Mathf.Floor(s));
         }
 
         /// <summary>The coat multiplier for these biome tags right now (1 = the skin's normal coat).</summary>
@@ -97,14 +144,8 @@ namespace PKSkinLoader
                 if ((biomes & kv.Key) != 0) { b += kv.Value; amount += SeasonAmount[kv.Key]; n++; }
             if (n == 0) { b = 1f; amount = 0.8f; } else { b /= n; amount /= n; }
 
-            float season = 1f;
             float m = MonthNow();
-            if (m >= 0)
-            {
-                int i = (int)m % 12;
-                float f = m - Mathf.Floor(m);
-                season = Mathf.Lerp(MonthFactors[i], MonthFactors[(i + 1) % 12], f);   // changes gradually through the month
-            }
+            float season = SeasonFactor(m);
             float total = b * (1f + (season - 1f) * amount) * MapFactor(m);
             float temp = Temperature;
             if (!float.IsNaN(temp)) total = Heat(total, temp);
@@ -123,33 +164,26 @@ namespace PKSkinLoader
             return total;
         }
 
-        private static float _temp = float.NaN, _tempAt = -999f;
-
-        /// <summary>The air temperature in degrees C (the game's sky system), smoothed so day and night don't flicker the coat. NaN if unknown.</summary>
+        /// <summary>
+        /// The map's average air temperature at this time of year, in degrees C (the climate's own yearly curve). Not the live
+        /// temperature: that goes up and down with day, night and weather, and coats shouldn't. NaN if unknown.
+        /// </summary>
         public static float Temperature
         {
             get
             {
                 if (!MapOn) return float.NaN;
-                float now = Time.realtimeSinceStartup, dt = now - _tempAt;
-                if (dt < 1f) return _temp;
-                _tempAt = now;
-                float t = float.NaN;
-                try
-                {
-                    var mgr = EnviroSkyMgr.instance;
-                    if (mgr != null && mgr.IsStarted() && mgr.Weather != null) t = mgr.Weather.currentTemperature;
-                }
-                catch { }
-                if (float.IsNaN(t) || float.IsInfinity(t) || t < -80f || t > 70f) return _temp;
-                _temp = float.IsNaN(_temp) || dt > 60f ? t : Mathf.Lerp(_temp, t, 1f - Mathf.Exp(-dt / 90f));
-                return _temp;
+                ReadMap();
+                float m = MonthNow();
+                if (_climate == null || _climate.BaseTemperature == null || m < 0) return float.NaN;
+                float t = PKWeatherContainerData.EvaluateYear(_climate.BaseTemperature, m - 0.5f);   // the game's own formula
+                return float.IsNaN(t) || t < -80f || t > 70f ? float.NaN : t;
             }
         }
 
         private static string TempText(float t)
         {
-            try { return PKTextUtility.GetTemperatureText(t, true); } catch { return Mathf.RoundToInt(t) + " C"; }
+            try { return PKTextUtility.GetTemperatureText(t, true, false); } catch { return Mathf.RoundToInt(t) + " C"; }
         }
 
         // ------------------------------------------------------------------ the map's climate and weather
@@ -170,9 +204,10 @@ namespace PKSkinLoader
             {
                 var w = Game.WeatherManager;
                 var c = w != null ? HarmonyLib.Traverse.Create(w).Field("climate").GetValue<PKWeatherContainerData>() : null;   // Update 18: was "CurrentWeather"
-                if (c == null || c.name == _mapName) return;
+                if (c == null || (c == _climate && c.name == _mapName)) return;
+                _climate = c;
                 _mapName = c.name;
-                _temp = float.NaN;
+                ReadSeasons(c);
                 _snowShare = new float[12];
                 float year = 0;
                 // Update 18: no more month tables. Each weather has a likelihood curve over the year (months 0..11).
@@ -195,7 +230,8 @@ namespace PKSkinLoader
                 float named = n.Contains("arctic") || n.Contains("cold") || n.Contains("boreal") || n.Contains("polar") ? 0.1f
                             : n.Contains("hot") || n.Contains("desert") || n.Contains("tropic") || n.Contains("arid") ? -0.1f : 0f;
                 _mapBase = 1f + year + named;     // Arctic ~1.3, Temperate Hot 0.9
-                SkinModBase.Log.Msg("[Coats] Map climate '" + c.name + "': " + Mathf.RoundToInt(year * 100) + "% snowy weather over the year, coats x" + _mapBase.ToString("0.00") + ".");
+                SkinModBase.Log.Msg("[Coats] Map climate '" + c.name + "': " + Mathf.RoundToInt(year * 100) + "% snowy weather over the year, coats x" + _mapBase.ToString("0.00")
+                    + (_noWinter ? ", no winter (wet/dry seasons)." : ", middle of winter: " + MonthNames[Mathf.RoundToInt(_midwinter) % 12] + "."));
             }
             catch { }
         }
@@ -233,6 +269,7 @@ namespace PKSkinLoader
             bool on = EnabledFor(animal);
             if (!on && !Touched(animal)) return;
             float factor = on ? Factor(BiomesOf(a)) : 1f;           // off: back to the normal coat
+            LastFactor[animal] = factor;
             float fuzz = on && WinterFuzzOn ? Mathf.Clamp01((factor - FuzzStart) / (FuzzFull - FuzzStart)) : 0f;
             Texture2D fuzzMap = null;
             AnimalSkinVariationAsset fuzzVar = null;
@@ -255,6 +292,42 @@ namespace PKSkinLoader
                 Written[id] = new KeyValuePair<float, float>(v, baseLen);
             }
             if (Written.Count > 20000) Written.Clear();
+        }
+
+        // ------------------------------------------------------------------ keeping up with the seasons
+
+        private static readonly Dictionary<IAnimal, float> LastFactor = new Dictionary<IAnimal, float>(RefEq<IAnimal>.Instance);
+        private static List<IAnimal> _queue = new List<IAnimal>();
+        private static int _pos;
+        private static float _nextTick;
+
+        /// <summary>
+        /// Every frame from the mod: once a second it looks at a few animals, and redoes a coat only if it should be noticeably
+        /// different by now. (Otherwise a coat would wait until the game redraws the animal's skin.)
+        /// </summary>
+        public static void Tick()
+        {
+            if (Time.unscaledTime < _nextTick) return;
+            _nextTick = Time.unscaledTime + 1f;
+            try
+            {
+                if (_pos >= _queue.Count)
+                {
+                    _queue = new List<IAnimal>(SkinApplier.Known);
+                    _pos = 0;
+                    if (LastFactor.Count > SkinApplier.Known.Count + 64)
+                        foreach (var k in new List<IAnimal>(LastFactor.Keys)) if (!SkinApplier.Known.Contains(k)) LastFactor.Remove(k);
+                }
+                for (int n = 0; n < 20 && _pos < _queue.Count; n++)
+                {
+                    var animal = _queue[_pos++];
+                    var a = animal as Animal;
+                    float last;
+                    if (a == null || !LastFactor.TryGetValue(animal, out last) || !EnabledFor(animal)) continue;
+                    if (Mathf.Abs(Factor(BiomesOf(a)) - last) > 0.02f) Apply(animal);
+                }
+            }
+            catch (Exception ex) { SkinModBase.ErrorOnce("coats-tick", "[Coats] " + ex.Message); }
         }
 
         // ------------------------------------------------------------------ winter fuzz on bald species

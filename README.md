@@ -56,7 +56,7 @@ Keys and options are in `UserData\MelonPreferences.cfg` under `[PKSkinLoader]` (
 
 ## Weather coats and mating colours
 - **Seasonal coat** (`ClimateCoats`, `ClimateCoatStrength`, `MapClimate`): the coat follows the habitat's plants, the
-  season, the map's climate and the air temperature. The F6 panel's Coat line shows why an animal's coat is the way it is.
+  map's own seasons, its climate and its average temperature for the time of year. The F6 panel's Coat line shows why an animal's coat is the way it is.
   Switch it off for one animal, one skin, or everywhere.
 - **Winter fuzz** (`WinterFuzz`, `WinterFuzzLength`): bald species get a light fuzz in the cold. Paint your own map:
   F6 > a skin > Seasonal coat > export the winter fuzz map, paint it (white = fuzz, black = bare) and use it with

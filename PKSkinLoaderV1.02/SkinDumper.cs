@@ -154,7 +154,7 @@ namespace PKSkinLoader
             var w = Game.WeatherManager;
             if (w == null) { sb.AppendLine("no weather manager"); return; }
             sb.AppendLine("DaySeconds=" + w.DaySeconds + " timeOfDay=" + w.timeOfDay + " cycle=" + w.CycleEnabled + " transitionTime=" + w.WeatherTransitionTime);
-            try { var em = EnviroSkyMgr.instance; sb.AppendLine("sky temperature: " + (em != null && em.Weather != null ? em.Weather.currentTemperature.ToString("0.0") + " C (started=" + em.IsStarted() + "), coats use " + ClimateCoats.Temperature.ToString("0.0") : "no sky manager")); } catch (Exception ex) { sb.AppendLine("sky temperature: " + ex.Message); }
+            try { sb.AppendLine("map temperature now: " + AmbientClimate.BaseMapTemperature.ToString("0.0") + " C, coats use the average for the time of year: " + ClimateCoats.Temperature.ToString("0.0") + " C"); } catch (Exception ex) { sb.AppendLine("map temperature: " + ex.Message); }
             sb.AppendLine("now: rain=" + w.CurrentRainIntensity + " snow=" + w.CurrentSnowIntensity + " wet=" + w.CurrentWetnessIntensity + " wind=" + w.CurrentWindStrength);
             try { var cur = w.CurrentWeatherData; sb.AppendLine("current weather: " + (cur != null ? cur.name + " (" + cur.weatherType + ") rain=" + cur.RainStrength + " snow=" + cur.SnowStrength : "null")); } catch { }
             var c = HarmonyLib.Traverse.Create(w).Field("climate").GetValue<PKWeatherContainerData>();   // Update 18: was "CurrentWeather"

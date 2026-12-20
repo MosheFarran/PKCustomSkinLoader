@@ -200,6 +200,7 @@ namespace PKSkinLoader
             if (Config.ReloadKey != null && Input.GetKeyDown(Config.ReloadKey.Value)) Reload();
             long t = Perf.Begin(); SkinPanel.OnUpdate(); Perf.End("panel", t);
             t = Perf.Begin(); MatingColours.Tick(); Perf.End("mating", t);
+            t = Perf.Begin(); ClimateCoats.Tick(); Perf.End("coats", t);
         }
 
         private static void ReportScan()

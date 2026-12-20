@@ -3,8 +3,9 @@
 ## 4.2.0
 **Coats that follow the weather**
 - **Seasonal and climate coats**: furry and fuzzy animals grow a thicker coat in cold habitats and in winter, and a thinner
-  one in warm ones. It follows the habitat's plants (boreal, temperate, desert...), the season, the map's climate (snowy maps
-  are colder) and the live air temperature. Switch it off per animal, per skin, or everywhere (`ClimateCoats`).
+  one in warm ones. It follows the habitat's plants (boreal, temperate, desert...), the map's own seasons (southern maps have
+  winter in the middle of the year, some maps only have wet and dry seasons), the map's climate (snowy maps are colder) and
+  its average temperature for the time of year. Switch it off per animal, per skin, or everywhere (`ClimateCoats`).
 - **Winter fuzz on bald species**: in the cold, normally bald dinosaurs get a light fuzz too - not on the head, eyes, claws,
   horns, spikes or plates. Hand-painted maps for Ankylosaurus, Muttaburrasaurus, Ouranosaurus, Protoceratops,
   Psittacosaurus, Scelidosaurus and Stegosaurus come with the mod (`Mods\WinterFuzz`); the rest get an automatic map.
@@ -31,6 +32,7 @@
 - For mod makers: PanelApi version 4 (text fields, tabs).
 
 **Fixes**
+- Works with Update 18 (game 1.18).
 - Tarbosaurus baby fuzz, Pachycephalosaurus fur, the name box in the panel.
 
 Your skins, slot numbers and saves work exactly as before. Replace the DLL and add the `Mods\WinterFuzz` folder.
