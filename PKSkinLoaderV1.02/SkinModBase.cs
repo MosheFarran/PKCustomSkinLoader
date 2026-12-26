@@ -16,6 +16,8 @@ namespace PKSkinLoader
         public static MelonPreferences_Entry<bool> MatingDisplay;
         public static MelonPreferences_Entry<float> MatingDisplayStrength;
         public static MelonPreferences_Entry<string> MatingDisplayWho, MatingDisplayChannels;
+        public static MelonPreferences_Entry<bool> OldAgeLook;
+        public static MelonPreferences_Entry<float> OldAgeStrength;
         public static MelonPreferences_Entry<KeyCode> ReloadKey;
         public static MelonPreferences_Entry<bool> CompressTextures;
         public static MelonPreferences_Entry<bool> VerboseLogging;
@@ -85,6 +87,10 @@ namespace PKSkinLoader
                 "Males | Both", false, false, null);
             MatingDisplayChannels = cat.CreateEntry("MatingDisplayChannels", "AB", "Which pattern colours brighten",
                 "AB = pattern A and B | A | B. The secondary colour (mouth, claws) and the eyes never change.", false, false, null);
+            OldAgeLook = cat.CreateEntry("OldAgeLook", true, "Old animals go grey",
+                "From the second half of their grown-up life, animals' coats fade a little and their muzzles turn grey, in four steps. Only on screen: nothing is saved into the animal.", false, false, null);
+            OldAgeStrength = cat.CreateEntry("OldAgeStrength", 1f, "Old age strength",
+                "How faded and grey old animals get: 0 = not at all, 1 = normal, 1.5 = the most.", false, false, null);
             // Write the settings now, so players can find them (e.g. PrepareForUninstall) before they ever quit the game.
             try { cat.SaveToFile(false); } catch { }
         }
@@ -200,6 +206,7 @@ namespace PKSkinLoader
             if (Config.ReloadKey != null && Input.GetKeyDown(Config.ReloadKey.Value)) Reload();
             long t = Perf.Begin(); SkinPanel.OnUpdate(); Perf.End("panel", t);
             t = Perf.Begin(); MatingColours.Tick(); Perf.End("mating", t);
+            t = Perf.Begin(); Ageing.Tick(); Perf.End("old age", t);
             t = Perf.Begin(); ClimateCoats.Tick(); Perf.End("coats", t);
         }
 

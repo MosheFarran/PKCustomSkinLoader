@@ -2,10 +2,10 @@
 
 ## The skin panel (F6)
 Press **F6** in game. Browse every custom skin, change its settings with buttons and sliders (saved to skin.json and
-applied instantly), switch skins on/off, open folders and templates, and see problems. **+ New skin** creates a skin
+applied instantly), switch skins on/off, open folders and templates, and see problems. The **New skin** tab creates a skin
 for any species from one of its vanilla skins (optionally with your own diffuse). Pick a species to also tweak its
 **vanilla skins** (fur, droop, iridescence; stored in `UserData/PKSkinLoader/vanilla-tweaks.json`, saves untouched).
-**Compact** shrinks it to the settings column; drag the bottom-right corner to resize. In the nursery it follows the
+Rest the mouse on a button or a "?" to read what it does. The small-view button (top right) shrinks it to the settings column; drag the bottom-right corner to resize. In the nursery it follows the
 animal you're previewing.
 
 ## Quick start (by hand)
@@ -99,6 +99,7 @@ so you get the exact size and framing to paint over.
   F8 report shows each vanilla skin's values.
 - `seasonalCoat` — `false`: animals with this skin keep the same coat all year (no climate / seasonal coat).
 - `matingDisplay` — `false`: no mating season colours for this skin.
+- `oldAge` — `false`: animals with this skin don't fade or go grey when they get old.
 - `"enabled": false` — switch the skin off (same as a `_` in front of the folder name).
 
 ## Painting your own pattern.png
@@ -131,15 +132,15 @@ Dilophosaurus head crests/spikes, Gallimimus feather shapes, etc. Each vanilla s
 - Fur on a normally bald animal sticks straight out unless you set `fuzzDroopiness`, e.g. `[0, -1, 1]` to lie back.
 - The generated coat is saved as `Dump/GeneratedFur/<skin>_fur.png` (black and white) with `_fur_guide.png`
   (the skin with bare parts in red) - paint horns, spikes and scaly feet black and use it as your `fur.png`.
-- **Export / Use my fur map** (on a skin's page in F6): exports the skin's fur map in black and white to
-  `Dump/FurMaps/<Species>/` with a `_guide.png`; paint it and click "Use my fur map" to put it in place as `fur.png`
+- **Export** / **Use mine...** (F6, a skin's **Fur** tab): exports the skin's fur map in black and white to
+  `Dump/FurMaps/<Species>/` with a `_guide.png`; paint it and click "Use mine..." to put it in place as `fur.png`
   (the old one is kept as `.png.bak`).
-- **Winter fuzz** on bald species: export the species' winter fuzz map from the Seasonal coat section, paint it
+- **Winter fuzz** on bald species: export the species' winter fuzz map from the **Seasons** tab, paint it
   (white = fuzz) and use it; it's saved as `UserData/PKSkinLoader/WinterFuzz/<Species>.png`.
-- All of this is in the panel's **Fur**, **Fur droop** and **Seasonal coat** sections, live.
+- All of this is in the panel's **Fur** and **Seasons** tabs, live.
 
 ## Individual animals and genes
-In the F6 panel, **Animal** mode: click an animal in your park and give it its own fur (coverage, length), fur droop and
+In the F6 panel, **Animal** tab: click an animal in your park and give it its own fur (coverage, length), fur droop and
 shimmer. It's saved inside the park's save folder (`PKSkinLoader-animals.json`) when you save the game.
 Newborns and hatchlings inherit a mix of their parents' own looks (between mum and dad plus a little variation; a trait
 only one parent has is passed on about half the time). Animals that were already grown never change.
@@ -174,7 +175,7 @@ which would move the skin to a new slot), e.g. `Dilophosaurus_Beans.json` → `{
 New in v4: add `_infant` for baby textures, e.g. `Species_Name_infant.png`, `Species_Name_infant_pattern.png`, `Species_Name_infant_female.png`.
 
 ## Settings (`UserData/MelonPreferences.cfg`)
-`[PKSkinLoader]` ReloadKey (F5), PanelKey (F6), PanelScale, PanelCompact, CompressTextures, VerboseLogging, FirstSkinNumber, CompactRegistryOnNextLaunch, PrepareForUninstall, ShowAuthorInNursery, MaxTextureSize, AutoSkinCards, AutoCardStyle, ClimateCoats, ClimateCoatStrength, MapClimate, WinterFuzz, WinterFuzzLength, MatingDisplay, MatingDisplayStrength, MatingDisplayWho, MatingDisplayChannels
+`[PKSkinLoader]` ReloadKey (F5), PanelKey (F6), PanelScale, PanelCompact, CompressTextures, VerboseLogging, FirstSkinNumber, CompactRegistryOnNextLaunch, PrepareForUninstall, ShowAuthorInNursery, MaxTextureSize, AutoSkinCards, AutoCardStyle, ClimateCoats, ClimateCoatStrength, MapClimate, WinterFuzz, WinterFuzzLength, MatingDisplay, MatingDisplayStrength, MatingDisplayWho, MatingDisplayChannels, OldAgeLook, OldAgeStrength
 `[PKSkinLoader_Dev]` ReportKey (F8), ExportTemplatesKey (F9), ExportFilter
 
 Works alongside Tyrant: new skins are numbered from 40, above Tyrant's range.

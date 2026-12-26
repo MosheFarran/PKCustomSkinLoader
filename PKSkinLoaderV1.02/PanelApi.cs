@@ -8,8 +8,8 @@ using UnityEngine.UI;
 namespace PKSkinLoader
 {
     /// <summary>
-    /// Lets other mods add their own sections to the skin panel (F6). Sections show in Animal mode, under the
-    /// skin loader's own settings, for the animal that is selected in the park.
+    /// Lets other mods add their own sections to the skin panel (F6). Sections show in the Animal tab,
+    /// each on its own small tab, for the animal that is selected in the park.
     ///
     /// Optional-dependency pattern for other mods: check that the "PK Custom Skin Loader" melon is loaded, then call
     /// <see cref="AddAnimalSection"/> from a method that is only run in that case, so your mod still works without it.
@@ -112,16 +112,14 @@ namespace PKSkinLoader
     /// <summary>Adds controls to a panel section, in the skin panel's own style.</summary>
     public sealed class PanelBuilder
     {
-        private readonly Transform _c;
-        internal PanelBuilder(Transform c) { _c = c; }
+        private readonly Transform _root;
+        private Transform _c;   // where controls go: the card of the last Section, or the page itself before the first one
+        internal PanelBuilder(Transform c) { _root = _c = c; }
 
-        /// <summary>A section title with a divider line and an optional grey hint below it.</summary>
+        /// <summary>Starts a card with this title. The optional hint shows when the mouse rests on the title.</summary>
         public void Section(string title, string hint = null)
         {
-            var gap = UI.Rect("Gap", _c); UI.Size(gap, 4);
-            var line = UI.Box(_c, "Line", new Color(1, 1, 1, 0.08f), null); UI.Size(line, 2);
-            UI.Para(_c, title, 18, Theme.Text, true);
-            if (!string.IsNullOrEmpty(hint)) UI.Para(_c, hint, 14, Theme.TextMuted);
+            _c = UI.Card(_root, title, hint);
         }
 
         /// <summary>A paragraph (supports TextMeshPro rich text such as &lt;color=#f0b75a&gt;).</summary>
@@ -132,7 +130,7 @@ namespace PKSkinLoader
 
         /// <summary>
         /// A labelled slider. <paramref name="onDrag"/> runs while dragging (keep it cheap), <paramref name="onRelease"/>
-        /// when the mouse is let go. <paramref name="label"/> turns the slider value into the text on the handle.
+        /// when the mouse is let go. <paramref name="label"/> turns the slider value into the text in the value box.
         /// </summary>
         public Slider Slider(string name, float min, float max, float value, Func<float, string> label,
                              Action<float> onDrag, Action<float> onRelease)
@@ -142,7 +140,7 @@ namespace PKSkinLoader
             h.spacing = 8; h.childForceExpandWidth = false; h.childForceExpandHeight = true;
             h.childControlWidth = true; h.childControlHeight = true;
             UI.Size(row, 32);
-            var t = UI.Text(row, name, 15, Theme.TextDim);
+            var t = UI.Text(row, name, 15, Theme.Text);
             UI.Size(t, -1, 130);
             var s = UI.Slider(row, min, max, value, "0.00", Safe(onDrag), Safe(onRelease), label);
             s.gameObject.GetComponent<LayoutElement>().flexibleWidth = 1;
@@ -162,13 +160,13 @@ namespace PKSkinLoader
         {
             var row = UI.Rect("Row", _c);
             var h = row.gameObject.AddComponent<HorizontalLayoutGroup>();
-            h.spacing = 8; h.childForceExpandWidth = true; h.childForceExpandHeight = true;
+            h.spacing = 8; h.childForceExpandWidth = false; h.childForceExpandHeight = true;
             h.childControlWidth = true; h.childControlHeight = true;
             UI.Size(row, 32);
             for (int i = 0; i < labels.Length; i++)
             {
                 int idx = i;
-                UI.Button(row, labels[i], Theme.Button, () => { try { onClick(idx); } catch (Exception ex) { SkinModBase.Log.Error("[Panel] " + ex); } }, 14);
+                UI.Fit(UI.Button(row, labels[i], Theme.Button, () => { try { onClick(idx); } catch (Exception ex) { SkinModBase.Log.Error("[Panel] " + ex); } }, 14), 1);
             }
         }
 
@@ -189,12 +187,13 @@ namespace PKSkinLoader
             h.spacing = 8; h.childForceExpandWidth = false; h.childForceExpandHeight = true;
             h.childControlWidth = true; h.childControlHeight = true;
             UI.Size(row, 32);
-            var t = UI.Text(row, label ?? "", 15, Theme.TextDim);
+            var t = UI.Text(row, label ?? "", 15, Theme.Text);
             UI.Size(t, -1, 130);
             var m = UI.Text(row, middle ?? "", 13, Theme.TextMuted);
             m.enableWordWrapping = false;
             m.overflowMode = TextOverflowModes.Ellipsis;
             m.gameObject.AddComponent<LayoutElement>().flexibleWidth = 1;
+            UI.Tip(m, null, m);   // too long: the whole text shows on hover
             return row;
         }
 
@@ -208,7 +207,7 @@ namespace PKSkinLoader
             Transform row = sliderOrRow is Slider ? sliderOrRow.transform.parent : sliderOrRow.transform;
             var b = UI.Button(row, "", Theme.Button, Safe(onClick), 13);
             var img = b.targetGraphic as Image;
-            if (img != null) img.sprite = Theme.Pill;
+            if (img != null) { img.sprite = Theme.Pill; img.color = Theme.Deep; }
             var t = UI.Text(b.transform, text, 13, Theme.Text, true, TextAlignmentOptions.Center);
             UI.Fill(t.rectTransform, 4, 0, 4, 0);
             t.enableWordWrapping = false;

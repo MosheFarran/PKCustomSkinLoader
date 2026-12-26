@@ -122,6 +122,7 @@
     <Compile Include="SkinDumper.cs" />
     <Compile Include="Safety.cs" />
     <Compile Include="SkinPanel.cs" />
+    <Compile Include="SkinPanelViews.cs" />
     <Compile Include="SkinPanelUI.cs" />
     <Compile Include="SkinPanelData.cs" />
     <Compile Include="PanelApi.cs" />
@@ -131,6 +132,8 @@
     <Compile Include="FurMaps.cs" />
     <Compile Include="Bloodlines.cs" />
     <Compile Include="MatingColours.cs" />
+    <Compile Include="Ageing.cs" />
+    <Compile Include="AgeBake.cs" />
     <Compile Include="Perf.cs" />
     <Compile Include="Properties\AssemblyInfo.cs" />
   </ItemGroup>

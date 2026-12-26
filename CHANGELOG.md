@@ -19,6 +19,12 @@
   (also with "Breed now"). Settings: `MatingDisplay`, `MatingDisplayStrength`, `MatingDisplayWho` (`Males` / `Both`),
   `MatingDisplayChannels`; per skin `"matingDisplay"` in skin.json. Nothing is saved: it's only how the animal looks.
 
+**Old age**
+- Old animals fade a little and get grey muzzles, chins and eye rims, in four steps from the second half of their grown-up
+  life (when the game calls them seniors). Works on vanilla and custom skins. Settings: `OldAgeLook`, `OldAgeStrength`; per
+  skin `"oldAge"` in skin.json, and per animal in F6 > Animal > Seasons, with buttons to try each step.
+  Nothing is saved into the animal: it's only how it looks.
+
 **Skin cards**
 - Skins without a `thumbnail.png` get a close-up of the skin on the animal's side as their nursery card - like the game's
   own cards - taken the first time you look at the skin in the nursery, and again after you change its textures or
@@ -26,7 +32,10 @@
   (`Closeup` or `Portrait`).
 
 **Panel (F6)**
-- Animal mode has tabs: Look, plus one per mod that adds a section (Name, Breeding, Colour...). Smoother scrolling.
+- **New look**, like the game's own panels: icon tabs (Skins, Animal, New skin, Problems), cards, switches, and a skin's settings
+  split into small tabs (Skin, Fur, Seasons). Explanations show when you rest the mouse on something, marked with a "?" on cards.
+  Names that are too long show in full the same way.
+- The Animal view has tabs: Look, Seasons, plus one per mod that adds a section (Name, Breeding, Colour...). Smoother scrolling.
 - Works with **Creative Bloodlines**: F6 steps aside while its Appearance Genetics or Family Tree window is open, and there
   are buttons for them in F6 > Animal.
 - For mod makers: PanelApi version 4 (text fields, tabs).

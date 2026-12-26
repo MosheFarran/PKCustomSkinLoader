@@ -117,6 +117,7 @@ namespace PKSkinLoader
         public Vector3? FuzzDroopiness, InfantFuzzDroopiness;
         public float? FurLength;         // multiplies the species' fur length (1 = normal)
         public bool? SeasonalCoat;       // climate/season coat for this skin (null = the setting)
+        public bool? OldAge;             // goes grey with age (null = the setting)
         public bool? MatingDisplay;      // brighter pattern colours in the mating season (null = the setting)
         public string FurAge;            // null (all ages) | "young" (babies only, grows out of it) | "grown" (adults only, grows into it)
         public string FurCoverage;       // null (skin's own) | "baby" (the baby's fuzz on adults) | "body" (whole body) | "none" (bald)
@@ -373,6 +374,7 @@ namespace PKSkinLoader
                 if (t != null && (t.Type == JTokenType.Float || t.Type == JTokenType.Integer)) src.FurLength = Mathf.Clamp((float)t, 0f, 5f);
                 t = j["seasonalCoat"]; if (t != null && t.Type == JTokenType.Boolean) src.SeasonalCoat = (bool)t;
                 t = j["matingDisplay"]; if (t != null && t.Type == JTokenType.Boolean) src.MatingDisplay = (bool)t;
+                t = j["oldAge"]; if (t != null && t.Type == JTokenType.Boolean) src.OldAge = (bool)t;
                 t = j["furCoverage"];
                 if (t != null && t.Type == JTokenType.String)
                 {

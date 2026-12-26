@@ -775,6 +775,7 @@ namespace PKSkinLoader
             if (own != null) ApplyAnimalTweak(animal, own, data, idx, def, male);
 
             ClimateCoats.Apply(animal);   // last: climate/season on top of everything else
+            Ageing.Apply(animal);         // old age: faded coat and grey muzzle (textures)
             MatingColours.Apply(animal);  // mating season colours on top of the game's colours
         }
 
@@ -1184,6 +1185,7 @@ namespace PKSkinLoader
                     catch (Exception ex) { SkinModBase.Log.Warning("Could not restore the vanilla skin on '" + a.Name + "': " + ex.Message); }
                 }
             }
+            Ageing.ApplyAll();
             return count;
         }
     }

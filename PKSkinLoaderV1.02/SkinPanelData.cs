@@ -365,7 +365,8 @@ namespace PKSkinLoader
         public string FurAge;
         public bool? SeasonalCoat;
         public bool? MatingDisplay;
-        public bool Empty { get { return Droop == null && Iridescence == null && IridescenceStrength == null && FurLength == null && FurCoverage == null && FurAge == null && SeasonalCoat == null && MatingDisplay == null; } }
+        public bool? OldAge;
+        public bool Empty { get { return Droop == null && Iridescence == null && IridescenceStrength == null && FurLength == null && FurCoverage == null && FurAge == null && SeasonalCoat == null && MatingDisplay == null && OldAge == null; } }
     }
 
     /// <summary>UserData/PKSkinLoader/vanilla-tweaks.json: { "Gallimimus": { "Allium": { "fuzzDroopiness": [0,-10,0] } } }</summary>
@@ -412,6 +413,8 @@ namespace PKSkinLoader
                         if (sc != null && sc.Type == JTokenType.Boolean) t.SeasonalCoat = (bool)sc;
                         var md = j["matingDisplay"];
                         if (md != null && md.Type == JTokenType.Boolean) t.MatingDisplay = (bool)md;
+                        var oa = j["oldAge"];
+                        if (oa != null && oa.Type == JTokenType.Boolean) t.OldAge = (bool)oa;
                         var fc = j["furCoverage"];
                         if (fc != null && fc.Type == JTokenType.String) { string v = ((string)fc).ToLowerInvariant(); if (v == "baby" || v == "body" || v == "none") t.FurCoverage = v; }
                         var fa = j["furAge"];
@@ -443,6 +446,7 @@ namespace PKSkinLoader
                 if (t.FurAge != null) j["furAge"] = t.FurAge;
                 if (t.SeasonalCoat.HasValue) j["seasonalCoat"] = t.SeasonalCoat.Value;
                 if (t.MatingDisplay.HasValue) j["matingDisplay"] = t.MatingDisplay.Value;
+                if (t.OldAge.HasValue) j["oldAge"] = t.OldAge.Value;
                 spObj[skin] = j;
             }
             Directory.CreateDirectory(Path.GetDirectoryName(FilePath));
@@ -497,7 +501,8 @@ namespace PKSkinLoader
         public string InheritedFrom;      // "Mother & Father" names when it came from its parents
         public bool? SeasonalCoat;        // climate/season coat for this animal (null = like its skin)
         public bool? MatingDisplay;       // mating-season colours for this animal (null = like its skin)
-        public bool Empty { get { return FurLength == null && FurCoverage == null && FurAge == null && Droop == null && IridescenceStrength == null && SeasonalCoat == null && MatingDisplay == null; } }
+        public bool? OldAge;              // goes grey with age (null = like its skin)
+        public bool Empty { get { return FurLength == null && FurCoverage == null && FurAge == null && Droop == null && IridescenceStrength == null && SeasonalCoat == null && MatingDisplay == null && OldAge == null; } }
     }
 
     /// <summary>
@@ -564,6 +569,7 @@ namespace PKSkinLoader
                     v = j["iridescenceStrength"]; if (v != null && v.Type != JTokenType.Null) t.IridescenceStrength = (float)v;
                     v = j["seasonalCoat"]; if (v != null && v.Type == JTokenType.Boolean) t.SeasonalCoat = (bool)v;
                     v = j["matingDisplay"]; if (v != null && v.Type == JTokenType.Boolean) t.MatingDisplay = (bool)v;
+                    v = j["oldAge"]; if (v != null && v.Type == JTokenType.Boolean) t.OldAge = (bool)v;
                     v = j["name"]; if (v != null) t.Name = (string)v;
                     v = j["inheritedFrom"]; if (v != null) t.InheritedFrom = (string)v;
                     if (!t.Empty) { Map[id] = t; Checked.Add(id); }
@@ -594,6 +600,7 @@ namespace PKSkinLoader
                     if (t.IridescenceStrength.HasValue) j["iridescenceStrength"] = Math.Round(t.IridescenceStrength.Value, 2);
                     if (t.SeasonalCoat.HasValue) j["seasonalCoat"] = t.SeasonalCoat.Value;
                     if (t.MatingDisplay.HasValue) j["matingDisplay"] = t.MatingDisplay.Value;
+                    if (t.OldAge.HasValue) j["oldAge"] = t.OldAge.Value;
                     if (t.InheritedFrom != null) j["inheritedFrom"] = t.InheritedFrom;
                     animals[kv.Key.ToString()] = j;
                 }

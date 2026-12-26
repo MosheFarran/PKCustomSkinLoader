@@ -61,11 +61,12 @@ Keys and options are in `UserData\MelonPreferences.cfg` under `[PKSkinLoader]` (
 - **Winter fuzz** (`WinterFuzz`, `WinterFuzzLength`): bald species get a light fuzz in the cold. Paint your own map:
   F6 > a skin > Seasonal coat > export the winter fuzz map, paint it (white = fuzz, black = bare) and use it with
   "Use my fur map". Your maps go to `UserData\PKSkinLoader\WinterFuzz\` and win over the ones in `Mods\WinterFuzz\`.
+- **Old age** (`OldAgeLook`, `OldAgeStrength`): old animals fade a little and their muzzles turn grey, in four steps.
 - **Mating season colours** (`MatingDisplay`, `MatingDisplayStrength`, `MatingDisplayWho`, `MatingDisplayChannels`):
   only how animals look - nothing is saved.
 
 ## Making skins
-See **SKIN-GUIDE.md**. The quickest way: press **F6 → + New skin**, pick a species and a vanilla skin to start from,
+See **SKIN-GUIDE.md**. The quickest way: press **F6**, open the **New skin** tab, pick a species and a vanilla skin to start from,
 paint the diffuse it opens, press F5.
 Try the examples: rename `Mods\Skins\_Example Pack` to `Example Pack`.
 
@@ -108,6 +109,7 @@ The mod is a MelonLoader mod (C#, .NET Framework 4.8 project, MelonLoader's net3
 | `ClimateCoats.cs`, `ColdFuzz.cs` | Seasonal / climate coats; winter fuzz maps for bald species |
 | `FurMaps.cs` | Fur map export / import |
 | `MatingColours.cs` | Mating season colours |
+| `Ageing.cs`, `AgeBake.cs` | Old age: faded coats and grey muzzles |
 | `Bloodlines.cs` | Working together with Creative Bloodlines |
 
 ### Adding your own section to the F6 panel (for other mod makers)
