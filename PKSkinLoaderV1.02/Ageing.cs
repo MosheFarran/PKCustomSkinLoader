@@ -47,16 +47,11 @@ namespace PKSkinLoader
             return On;
         }
 
-        /// <summary>The panel's "Try it" buttons: shows a step on one animal whatever its age. Not saved.</summary>
-        private static readonly Dictionary<IAnimal, int> Tries = new Dictionary<IAnimal, int>(RefEq<IAnimal>.Instance);
-
-        /// <summary>-1 = its real age.</summary>
-        public static int TryOf(IAnimal animal) { int s; return Tries.TryGetValue(animal, out s) ? s : -1; }
-
-        public static void Try(IAnimal animal, int stage)
+        /// <summary>The step picked for this animal in the panel, whatever its age (0 = young). -1 = its real age. Saved with the park.</summary>
+        public static int PickedStep(IAnimal animal)
         {
-            if (stage < 0) Tries.Remove(animal); else Tries[animal] = Mathf.Min(stage, Stages);
-            Apply(animal);
+            var own = AnimalTweaks.Get(animal);
+            return own != null && own.OldAgeStep.HasValue && own.OldAge != false ? Mathf.Clamp(own.OldAgeStep.Value, 0, Stages) : -1;
         }
 
         /// <summary>0 at growing up, 1 at the species' full age; every animal a little earlier or later than the others. -1 = unknown.</summary>
@@ -76,8 +71,8 @@ namespace PKSkinLoader
         /// <summary>0 = nothing to show, 1..4 = how old it looks.</summary>
         private static int StageFor(IAnimal animal)
         {
-            int t = TryOf(animal);
-            if (t >= 0) return t;
+            int t = PickedStep(animal);
+            if (t >= 0) return Strength > 0f ? t : 0;
             var a = animal as Animal;
             if (a == null || Strength <= 0f || !EnabledFor(animal)) return 0;
             float age = AgeOf(a);
@@ -93,7 +88,7 @@ namespace PKSkinLoader
             float age = AgeOf(a);
             int s = StageFor(animal);
             string t = age < 0 ? "Age unknown" : age <= 0f ? "Not grown up yet" : Mathf.RoundToInt(Mathf.Min(age, 9.99f) * 100f) + "% of the way from grown-up to old age";
-            if (TryOf(animal) >= 0) return t + ". Trying step " + s + " of " + Stages + ".";
+            if (PickedStep(animal) >= 0) return t + (s == 0 ? ". You picked: young." : ". You picked: step " + s + " of " + Stages + ".");
             if (!EnabledFor(animal)) return t + ". Switched off.";
             return t + (s == 0 ? ". Starts to grey at about " + Mathf.RoundToInt(StageStart[0] * 100f) + "%." : ". Looks old: step " + s + " of " + Stages + ".");
         }
@@ -248,7 +243,6 @@ namespace PKSkinLoader
         {
             foreach (var id in Wrote.Where(x => x.Value.R == null).Select(x => x.Key).ToList()) Wrote.Remove(id);
             Shown.RemoveWhere(a => !SkinApplier.Known.Contains(a));
-            foreach (var a in Tries.Keys.Where(a => !SkinApplier.Known.Contains(a)).ToList()) Tries.Remove(a);
             if (Cache.Count == 0) return;
             var used = new HashSet<Texture>(Wrote.Values.Select(w => w.Diffuse));
             foreach (var a in Cache.Values.Where(a => (a.Ready || a.Failed) && Time.unscaledTime - a.Wanted > 60f && !used.Contains(a.Diffuse)).ToList())
@@ -444,7 +438,7 @@ namespace PKSkinLoader
 
         // ------------------------------------------------------------------ finding the face
 
-        private static readonly string[] JawBones = { "jaw", "tongue", "mouth", "lip", "chin", "nose", "beak" };
+        private static readonly string[] JawBones = { "jaw", "tongue", "mouth", "lip", "chin", "beak" };
 
         private static string BoneName(string n)
         {
@@ -453,19 +447,24 @@ namespace PKSkinLoader
             return dot > 0 ? n.Substring(0, dot) : n;
         }
 
-        /// <summary>How soon each point of the body turns grey: the front of the snout and the chin first, then around the eyes, a bit on the cheeks.</summary>
+        /// <summary>
+        /// Finds the snout, chin and eyes from the head's bones. Measured in the model's resting shape and not in the pose of the
+        /// moment: this is done once per species, and an animal that happened to roar just then gave all of them a wrong face.
+        /// </summary>
         private static Face MakeFace(SkinnedMeshRenderer body, BaseAnimalData species)
         {
             var none = new Face { None = true };
             var bones = body.bones;
             BoneWeight[] bw = null;
-            try { bw = body.sharedMesh.boneWeights; } catch { }
-            Transform head = bones == null ? null : bones.FirstOrDefault(b => b != null && b.name.StartsWith("Head", StringComparison.OrdinalIgnoreCase) && b.name.ToLowerInvariant().IndexOf("ik", StringComparison.Ordinal) < 0);
-            if (head == null || bw == null || bw.Length == 0) { none.Note = head == null ? "no head bone" : "no bone weights"; return Tell(none, species); }
+            Matrix4x4[] rest = null;
+            try { bw = body.sharedMesh.boneWeights; rest = body.sharedMesh.bindposes; } catch { }
+            int headAt = bones == null ? -1 : Array.FindIndex(bones, b => b != null && b.name.StartsWith("Head", StringComparison.OrdinalIgnoreCase) && b.name.ToLowerInvariant().IndexOf("ik", StringComparison.Ordinal) < 0);
+            if (headAt < 0 || bw == null || bw.Length == 0) { none.Note = headAt < 0 ? "no head bone" : "no bone weights"; return Tell(none, species); }
+            bool resting = rest != null && rest.Length == bones.Length;
 
-            var inHead = new HashSet<Transform>(head.GetComponentsInChildren<Transform>(true));
+            var inHead = new HashSet<Transform>(bones[headAt].GetComponentsInChildren<Transform>(true));
             var headSet = new bool[bones.Length]; var jawSet = new bool[bones.Length]; var hornSet = new bool[bones.Length];
-            var eyes = new List<Vector3>();
+            var eyeBones = new List<int>();
             for (int b = 0; b < bones.Length; b++)
             {
                 if (bones[b] == null || !inHead.Contains(bones[b])) continue;
@@ -473,7 +472,7 @@ namespace PKSkinLoader
                 headSet[b] = true;
                 jawSet[b] = JawBones.Any(n.StartsWith);
                 hornSet[b] = n.StartsWith("horn") || n.StartsWith("antler") || n.StartsWith("ear");
-                if (n.StartsWith("orbit") || (n.StartsWith("eye") && !n.StartsWith("eyelid"))) eyes.Add(bones[b].position);
+                if (n.StartsWith("orbit") || (n.StartsWith("eye") && !n.StartsWith("eyelid"))) eyeBones.Add(b);
             }
 
             var mesh = new Mesh();
@@ -481,58 +480,56 @@ namespace PKSkinLoader
             {
                 body.BakeMesh(mesh, true);
                 var vs = mesh.vertices; var uv = mesh.uv; var tris = mesh.triangles;
-                if (uv == null || uv.Length != vs.Length || bw.Length != vs.Length) { none.Note = "unusual model"; return Tell(none, species); }
-                var m = Matrix4x4.TRS(body.transform.position, body.transform.rotation, Vector3.one);
-                Vector3 h = head.position, jawSum = Vector3.zero, headSum = Vector3.zero;
-                float jawN = 0, headN = 0;
-                var hw = new float[vs.Length]; var jw = new float[vs.Length]; var horn = new float[vs.Length];
-                for (int i = 0; i < vs.Length; i++)
+                int count = vs.Length;
+                if (uv == null || uv.Length != count || bw.Length != count) { none.Note = "unusual model"; return Tell(none, species); }
+                var toWorld = Matrix4x4.TRS(body.transform.position, body.transform.rotation, Vector3.one);
+                // per bone: from the resting shape to where it is now
+                Matrix4x4[] moved = null;
+                if (resting)
                 {
-                    vs[i] = m.MultiplyPoint3x4(vs[i]) - h;       // from the head joint from here on
-                    hw[i] = Weight(headSet, bw[i]); jw[i] = Weight(jawSet, bw[i]); horn[i] = Weight(hornSet, bw[i]);
-                    if (jw[i] > 0.5f) { jawSum += vs[i]; jawN++; }
-                    if (hw[i] > 0.6f) { headSum += vs[i]; headN++; }
+                    moved = new Matrix4x4[bones.Length];
+                    for (int b = 0; b < bones.Length; b++) moved[b] = bones[b] != null ? bones[b].localToWorldMatrix * rest[b] : Matrix4x4.identity;
+                }
+                Func<int, Vector3> joint = b => resting ? (Vector3)rest[b].inverse.GetColumn(3) : bones[b].position;
+
+                Vector3 h = joint(headAt);
+                float[] x = new float[count], y = new float[count], z = new float[count], hw = new float[count], jw = new float[count], horn = new float[count];
+                int headN = 0;
+                for (int i = 0; i < count; i++)
+                {
+                    hw[i] = Weight(headSet, bw[i]);
+                    if (hw[i] <= 0.3f) { hw[i] = 0; continue; }         // the rest of the body never greys
+                    jw[i] = Weight(jawSet, bw[i]); horn[i] = Weight(hornSet, bw[i]);
+                    if (hw[i] > 0.6f) headN++;
+                    Vector3 p = toWorld.MultiplyPoint3x4(vs[i]);
+                    if (resting) p = Blend(moved, bw[i]).inverse.MultiplyPoint3x4(p);
+                    p -= h;
+                    x[i] = p.x; y[i] = p.y; z[i] = p.z;
                 }
                 if (headN < 10) { none.Note = "no head on the model"; return Tell(none, species); }
 
-                // The snout's direction: from the head joint through the lower jaw to its tip. (Crests and frills point elsewhere.)
-                bool jaw = jawN >= 10;
-                Vector3 axis = (jaw ? jawSum / jawN : headSum / headN).normalized;
-                float len = 0;
-                for (int pass = 0; pass < 2; pass++)
-                {
-                    len = 0;
-                    for (int i = 0; i < vs.Length; i++)
-                        if ((jaw ? jw[i] : hw[i]) > 0.5f) len = Mathf.Max(len, Vector3.Dot(vs[i], axis));
-                    if (len <= 1e-4f) break;
-                    Vector3 tip = Vector3.zero; int n = 0;
-                    for (int i = 0; i < vs.Length; i++)
-                        if ((jaw ? jw[i] : hw[i]) > 0.5f && Vector3.Dot(vs[i], axis) > len * 0.9f) { tip += vs[i]; n++; }
-                    if (n > 0 && pass == 0) axis = (tip / n).normalized;
-                }
-                if (len <= 1e-4f) { none.Note = "no snout found"; return Tell(none, species); }
-
-                var f = new Face { Val = new float[vs.Length], U = new float[vs.Length], V = new float[vs.Length], Tris = tris };
-                int grey = 0;
-                for (int i = 0; i < vs.Length; i++)
+                var eyes = eyeBones.Select(b => joint(b) - h).Select(e => new[] { e.x, e.y, e.z }).ToList();
+                var val = AgeBake.GreyPoints(x, y, z, hw, jw, horn, eyes);
+                if (val == null) { none.Note = "no snout found"; return Tell(none, species); }
+                var f = new Face { Val = val, U = new float[count], V = new float[count], Tris = tris };
+                int upper = 0, lower = 0;
+                for (int i = 0; i < count; i++)
                 {
                     f.U[i] = uv[i].x; f.V[i] = uv[i].y;
-                    float w = AgeBake.Step(0.3f, 0.75f, hw[i]);
-                    if (w <= 0) continue;
-                    float along = Vector3.Dot(vs[i], axis);
-                    float off = (vs[i] - axis * along).magnitude / len;
-                    along /= len;
-                    float v = AgeBake.Step(0.4f, 0.95f, along) * (1f - AgeBake.Step(0.45f, 0.65f, off));   // the front of the snout
-                    v = Mathf.Max(v, 0.95f * AgeBake.Step(0.3f, 0.75f, along) * AgeBake.Step(0.3f, 0.7f, jw[i]));   // the chin a bit further back
-                    foreach (var e in eyes) v = Mathf.Max(v, 0.6f * (1f - AgeBake.Step(0.08f, 0.2f, (vs[i] - (e - h)).magnitude / len)));
-                    v = Mathf.Max(v, 0.3f * AgeBake.Step(0.05f, 0.4f, along) * (1f - AgeBake.Step(0.4f, 0.6f, off)));   // cheeks and brow, late and light
-                    f.Val[i] = v * w * (1f - AgeBake.Step(0.2f, 0.6f, horn[i]));
-                    if (f.Val[i] > 0.5f) grey++;
+                    if (val[i] > 0.7f) { if (jw[i] > 0.5f) lower++; else upper++; }
                 }
-                f.Note = (jaw ? "jaw" : "no jaw bone") + ", " + eyes.Count + " eye bones, " + grey + " of " + vs.Length + " points";
+                f.Note = eyes.Count + " eye bones, grey points: " + upper + " on the snout, " + lower + " on the lower jaw" + (resting ? "" : " (measured in the pose of the moment)");
                 return Tell(f, species);
             }
             finally { UnityEngine.Object.Destroy(mesh); }
+        }
+
+        private static Matrix4x4 Blend(Matrix4x4[] m, BoneWeight w)
+        {
+            var r = Matrix4x4.zero;
+            Matrix4x4 a = m[w.boneIndex0], b = m[w.boneIndex1], c = m[w.boneIndex2], d = m[w.boneIndex3];
+            for (int k = 0; k < 16; k++) r[k] = a[k] * w.weight0 + b[k] * w.weight1 + c[k] * w.weight2 + d[k] * w.weight3;
+            return r;
         }
 
         private static Face Tell(Face f, BaseAnimalData species)

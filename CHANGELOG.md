@@ -13,6 +13,10 @@
 - **Paint your own fur maps**: buttons on skin pages export a skin's fur map (or a species' winter fuzz map) as a black-and-white
   picture with a guide, and "Use my fur map" puts your painted version in place.
 - "Whole body" fur coverage uses the same careful map (no fur on eyes, horns or toes).
+- **More natural automatic coats**: "Whole body" is one even, soft coat that gets shorter bit by bit towards the feet and face.
+  Species with a baby fuzz map that covers the body use that map for it, at the same length as "Baby fuzz". Shells and armour
+  (Peltephilus, Deinosuchus and others), plates, sails and spines stay bare, the fur lies closer to the body, and its length
+  fits the animal's size. Hand-painted maps don't change.
 
 **Mating season colours**
 - During the mating season, grown-up males' colours get a little brighter and more saturated, and fade back afterwards
@@ -22,7 +26,8 @@
 **Old age**
 - Old animals fade a little and get grey muzzles, chins and eye rims, in four steps from the second half of their grown-up
   life (when the game calls them seniors). Works on vanilla and custom skins. Settings: `OldAgeLook`, `OldAgeStrength`; per
-  skin `"oldAge"` in skin.json, and per animal in F6 > Animal > Seasons, with buttons to try each step.
+  skin `"oldAge"` in skin.json, and per animal in F6 > Animal > Seasons, with buttons to give one animal a step
+  whatever its age (kept with the park).
   Nothing is saved into the animal: it's only how it looks.
 
 **Skin cards**

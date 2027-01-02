@@ -15,6 +15,7 @@ namespace PKSkinLoader
     internal static class ColdFuzz
     {
         private const int Size = 512;
+        private const int MapSize = 1024;   // the generated coats: fine enough for tufts
         private static readonly Dictionary<string, Texture2D> Cache = new Dictionary<string, Texture2D>();
 
         // Bones whose skin stays bare: names starting with these (head, eyes, ears, mouth, hands, feet)...
@@ -97,7 +98,7 @@ namespace PKSkinLoader
                         int want = 0, have = 0, maxO = 0;
                         for (int i = 0; i < o.Length; i++) if (o[i].r > maxO) maxO = o[i].r;
                         int thr = Mathf.Max(2, maxO / 4);
-                        for (int i = 0; i < f.Length; i++) if (f[i].r > 10) { want++; if (o[i].r >= thr) have++; }
+                        for (int i = 0; i < f.Length; i++) if (f[i].r > 4) { want++; if (o[i].r >= thr) have++; }
                         _maxOwn[sk] = maxO;
                         sparse = maxO >= 2 && want > 0 && have < want * 0.6f;
                         Sparse[sk] = sparse;
@@ -109,7 +110,7 @@ namespace PKSkinLoader
                         var px = new Color32[o.Length];
                         for (int i = 0; i < px.Length; i++)
                         {
-                            int add = Mathf.RoundToInt(f[i].r * 0.5f * level / 4f);   // a woolly winter coat
+                            int add = Mathf.RoundToInt(f[i].r * 0.8f * level / 4f);   // a woolly winter coat
                             px[i] = new Color32((byte)Mathf.Max(o[i].r, add), 255, 255, 255);
                         }
                         t = new Texture2D(Size, Size, TextureFormat.RGBA32, true, true) { name = "PKSkin winter mix " + own.name + " " + level };
@@ -123,6 +124,13 @@ namespace PKSkinLoader
             return t;
         }
 
+        private static bool Helper(string bone)
+        {
+            int dot = bone.IndexOf('.');
+            string n = dot > 0 ? bone.Substring(0, dot) : bone;
+            return n.EndsWith("IK", StringComparison.OrdinalIgnoreCase) || n.StartsWith("Food", StringComparison.OrdinalIgnoreCase);
+        }
+
         private static bool Bare(string bone)
         {
             // "MiddleToe.L.001" -> "middletoe", "HandIK.R" -> "hand"
@@ -132,6 +140,73 @@ namespace PKSkinLoader
             foreach (var k in BareStart) if (n.StartsWith(k)) return true;
             foreach (var k in BareEnd) if (n.EndsWith(k)) return true;
             return false;
+        }
+
+        // Bones of the legs and arms, and of the tail (for armour).
+        private static readonly string[] LimbStart = { "femur", "thigh", "calve", "leg", "shoulder", "arm", "forearm", "palm", "hand", "foot", "heel" };
+
+        private static bool Starts(string bone, string[] with)
+        {
+            foreach (var k in with) if (bone.StartsWith(k, StringComparison.OrdinalIgnoreCase)) return true;
+            return false;
+        }
+
+        /// <summary>Armoured species: skin on the back that faces up more than this stays bare. Shell = the whole shell, down to its edge.</summary>
+        private static bool Armoured(BaseAnimalData species, out float up, out bool shell)
+        {
+            up = 2f; shell = false;
+            string n = species != null ? species.name : "";
+            if (Starts(n, new[] { "Peltephilus", "Sahonachelys" })) { up = -0.35f; shell = true; return true; }
+            if (Starts(n, new[] { "Deinosuchus", "Simosuchus" })) { up = 0.35f; return true; }
+            if (Starts(n, new[] { "Ankylosaurus", "Scelidosaurus" })) { up = 0.1f; return true; }
+            return false;
+        }
+
+        private const string PaintedName = "PKSkin winter fuzz (yours)";
+        private const string ExactName = "PKSkin winter fuzz (as baby) ";
+        private const string BabyKind = "(baby) ";      // made from the species' baby fuzz map
+        private static readonly Dictionary<string, Texture2D> LikeBaby = new Dictionary<string, Texture2D>();
+
+        /// <summary>A coat this mod worked out itself (not a painted map).</summary>
+        public static bool IsAutomatic(Texture t)
+        {
+            return t != null && t.name.StartsWith("PKSkin winter fuzz", StringComparison.Ordinal) && t.name != PaintedName;
+        }
+
+        /// <summary>Droop for added fur when none is set: painted maps as before, automatic coats lie closer to the body.</summary>
+        public static Vector4 DefaultDroop(Texture t)
+        {
+            return IsAutomatic(t) ? new Vector4(0f, -1f, 1.5f, 0f) : new Vector4(0f, -0.5f, 1f, 0f);
+        }
+
+        private static readonly Dictionary<string, float> OwnFur = new Dictionary<string, float>();
+
+        /// <summary>
+        /// How much to scale the length for an automatic coat. The game's fur length doesn't follow the animal's size, so a small
+        /// animal would turn into a pom-pom. Made from the baby fuzz: as long as the Baby fuzz choice. Species with fur of their own: as long as that fur. Others: by body length.
+        /// </summary>
+        public static float LengthScale(Renderer r, Texture coat, bool ownSettings)
+        {
+            if (coat != null && coat.name.StartsWith(ExactName, StringComparison.Ordinal)) return 1f;
+            if (ownSettings)
+            {
+                int id = TexSlots.PropId(TexSlots.Fur);
+                var mat = r.sharedMaterial;
+                var own = mat != null && mat.HasProperty(id) ? mat.GetTexture(id) : null;
+                if (SkinApplier.NoFur(own)) return 1f;
+                float f;
+                if (OwnFur.TryGetValue(own.name, out f)) return f;
+                int max = 0;
+                var px = ReadLinear(own, 128, 128);
+                if (px != null) for (int i = 0; i < px.Length; i++) if (px[i].r > max) max = px[i].r;
+                f = max < 2 ? 1f : Mathf.Clamp(max / (float)TextureStore.FurWhite, 0.2f, 2f);
+                OwnFur[own.name] = f;
+                return f;
+            }
+            var s = r as SkinnedMeshRenderer;
+            if (s == null || s.sharedMesh == null) return 1f;
+            var size = s.sharedMesh.bounds.size;
+            return 0.6f * ClimateCoats.SizeScale(Mathf.Max(size.x, Mathf.Max(size.y, size.z)));
         }
 
         internal static string Safe(string n)
@@ -183,7 +258,7 @@ namespace PKSkinLoader
                     int lum = (px[i].r * 299 + px[i].g * 587 + px[i].b * 114) / 1000;
                     px[i] = new Color32((byte)(lum * TextureStore.FurWhite / 255), 255, 255, 255);
                 }
-                var t = new Texture2D(src.width, src.height, TextureFormat.RGBA32, true, true) { name = "PKSkin winter fuzz (yours)" };
+                var t = new Texture2D(src.width, src.height, TextureFormat.RGBA32, true, true) { name = PaintedName };
                 t.SetPixels32(px);
                 t.Apply(true, true);
                 UnityEngine.Object.Destroy(src);
@@ -197,13 +272,21 @@ namespace PKSkinLoader
         {
             var bones = body.bones;
             if (bones == null || bones.Length == 0) return null;
-            var bonePos = new List<Vector3>(); var boneBare = new List<bool>();
-            foreach (var b in bones)
-            {
-                if (b == null) continue;
-                bonePos.Add(b.position); boneBare.Add(Bare(b.name));
-            }
+            // not the helper bones: they float somewhere near the animal
+            var bone = bones.Where(b => b != null && !Helper(b.name)).ToList();
+            var boneBare = bone.Select(b => Bare(b.name)).ToArray();
             if (!boneBare.Contains(true) || !boneBare.Contains(false)) return null;
+            var coat = new CoatMaker
+            {
+                BX = bone.Select(b => b.position.x).ToArray(),
+                BY = bone.Select(b => b.position.y).ToArray(),
+                BZ = bone.Select(b => b.position.z).ToArray(),
+                BareBone = boneBare,
+                LimbBone = bone.Select(b => Starts(b.name, LimbStart) || BareEnd.Any(e => b.name.IndexOf(e, StringComparison.OrdinalIgnoreCase) >= 0)).ToArray(),
+                TailBone = bone.Select(b => b.name.StartsWith("Tail", StringComparison.OrdinalIgnoreCase)).ToArray(),
+                Parent = bone.Select(b => b.parent != null ? bone.IndexOf(b.parent) : -1).ToArray()
+            };
+            bool armoured = Armoured(species, out coat.ArmourUp, out coat.WholeShell);
 
             // The whole head: everything past the head joint (looking along the neck), within reach of the head's own
             // bones. Long snouts reach further from the "Head" joint than the last neck bone, so distance alone isn't enough.
@@ -225,7 +308,6 @@ namespace PKSkinLoader
             }
 
             var mesh = new Mesh();
-            float[] val;
             Vector2[] uv;
             int[] tris;
             try
@@ -236,7 +318,6 @@ namespace PKSkinLoader
                 uv = mesh.uv;
                 tris = mesh.triangles;
                 if (uv == null || uv.Length != vs.Length) return null;
-                val = new float[vs.Length];
                 BoneWeight[] bw = null;
                 try { bw = body.sharedMesh.boneWeights; if (bw != null && bw.Length != vs.Length) bw = null; } catch { bw = null; }
                 var headSet = new bool[bones.Length];
@@ -248,147 +329,138 @@ namespace PKSkinLoader
                     headSet[b] = headTs.Contains(bones[b]);
                     bareSet[b] = Bare(bones[b].name);
                 }
-                var wp = new Vector3[vs.Length];
-                var nearest = new int[vs.Length];
-                var reach = new float[vs.Length];
-                float minY = float.MaxValue, maxY = float.MinValue;
-                for (int i = 0; i < vs.Length; i++)
+                var ns = mesh.normals;
+                if (ns == null || ns.Length != vs.Length) { mesh.RecalculateNormals(); ns = mesh.normals; }
+                int n = vs.Length;
+                coat.X = new float[n]; coat.Y = new float[n]; coat.Z = new float[n];
+                coat.NX = new float[n]; coat.NY = new float[n]; coat.NZ = new float[n];
+                coat.U = new float[n]; coat.V = new float[n];
+                coat.HeadBare = new float[n];
+                for (int i = 0; i < n; i++)
                 {
-                    wp[i] = m.MultiplyPoint3x4(vs[i]);
-                    if (wp[i].y < minY) minY = wp[i].y;
-                    if (wp[i].y > maxY) maxY = wp[i].y;
-                }
-                float height = Mathf.Max(0.01f, maxY - minY);
-                for (int i = 0; i < vs.Length; i++)
-                {
-                    var p = wp[i];
-                    float dBare = float.MaxValue, dFur = float.MaxValue, dMin = float.MaxValue; int jMin = 0;
-                    for (int j = 0; j < bonePos.Count; j++)
-                    {
-                        float d = (p - bonePos[j]).sqrMagnitude;
-                        if (boneBare[j]) { if (d < dBare) dBare = d; } else if (d < dFur) dFur = d;
-                        if (d < dMin) { dMin = d; jMin = j; }
-                    }
-                    nearest[i] = jMin; reach[i] = Mathf.Sqrt(dMin);
-                    dBare = Mathf.Sqrt(dBare); dFur = Mathf.Sqrt(dFur);
-                    float tt = dBare / Mathf.Max(1e-5f, dBare + dFur);          // 0 = at a bare bone, 1 = at a furry one
-                    val[i] = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.42f, 0.6f, tt));
-                    if (headDir != Vector3.zero)
-                    {
-                        var rel = p - headPos;
-                        float along = Vector3.Dot(rel, headDir);
-                        if (rel.magnitude < headReach)
-                            val[i] *= 1f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(-headBack * 1.6f, -headBack * 0.4f, along));
-                    }
+                    var p = m.MultiplyPoint3x4(vs[i]);
+                    var up = m.MultiplyVector(ns[i]).normalized;
+                    coat.X[i] = p.x; coat.Y[i] = p.y; coat.Z[i] = p.z;
+                    coat.NX[i] = up.x; coat.NY[i] = up.y; coat.NZ[i] = up.z;
+                    coat.U[i] = uv[i].x; coat.V[i] = uv[i].y;
+                    float isHead = 0f;
+                    if (headDir != Vector3.zero && (p - headPos).magnitude < headReach)
+                        isHead = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(-headBack * 1.6f, -headBack * 0.4f, Vector3.Dot(p - headPos, headDir)));
                     // Skin that moves with the head (snout, beak, jaw, eyes, horns) or with bare bones stays bare - from the
-                    // mesh's own skin weights, the most reliable signal there is.
-                    if (bw != null && i < bw.Length)
+                    // mesh's own skin weights, when the game lets us read them.
+                    if (bw != null)
                     {
                         var w = bw[i];
                         float hw = W(headSet, w.boneIndex0, w.weight0) + W(headSet, w.boneIndex1, w.weight1)
                                  + W(headSet, w.boneIndex2, w.weight2) + W(headSet, w.boneIndex3, w.weight3);
                         float bwt = W(bareSet, w.boneIndex0, w.weight0) + W(bareSet, w.boneIndex1, w.weight1)
                                   + W(bareSet, w.boneIndex2, w.weight2) + W(bareSet, w.boneIndex3, w.weight3);
-                        val[i] *= 1f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.05f, 0.35f, hw));
-                        val[i] *= 1f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.35f, 0.65f, bwt));
+                        isHead = Mathf.Max(isHead, Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.05f, 0.35f, hw)));
+                        isHead = Mathf.Max(isHead, Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.35f, 0.65f, bwt)));
                     }
-                    // Feet stay bare even when the rig has no foot/toe bones (sauropods: Leg.002-004): the lowest part.
-                    float up = (p.y - minY) / height;
-                    val[i] *= Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.07f, 0.14f, up));
+                    coat.HeadBare[i] = isHead;
                 }
-                // Things that stick far out of the body - quills, spikes, plates, sail tips, frills - stay bare: skin much further
-                // from its nearest bone than the rest of the skin around that bone.
-                var perBone = new Dictionary<int, List<float>>();
-                for (int i = 0; i < vs.Length; i++)
-                {
-                    List<float> l;
-                    if (!perBone.TryGetValue(nearest[i], out l)) perBone[nearest[i]] = l = new List<float>();
-                    l.Add(reach[i]);
-                }
-                var median = new Dictionary<int, float>();
-                foreach (var kv in perBone) { kv.Value.Sort(); median[kv.Key] = kv.Value[kv.Value.Count / 2]; }
-                int sticking = 0;
-                for (int i = 0; i < vs.Length; i++)
-                {
-                    float med = median[nearest[i]];
-                    if (med <= 1e-5f) continue;
-                    float k = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(1.7f, 2.3f, reach[i] / med));
-                    if (k > 0.5f) sticking++;
-                    val[i] *= 1f - k;
-                }
-                if (sticking > 0) SkinModBase.Log.Msg("[Fur] " + (species != null ? species.name : "") + ": " + sticking + " points sticking out (quills, spikes, plates) kept bare.");
+                coat.Tris = tris;
+                coat.Run();
+                if (coat.Sticking > 0) SkinModBase.Log.Msg("[Fur] " + (species != null ? species.name : "") + ": " + coat.Sticking + " points sticking out (quills, spikes, plates) kept bare.");
             }
             finally { UnityEngine.Object.Destroy(mesh); }
 
-            // Paint the triangles into the texture (UV space).
-            var buf = new float[Size * Size];
-            for (int i = 0; i < buf.Length; i++) buf[i] = -1f;
-            Color32[] difA = v != null && v.adultDiffuseMap != null ? TextureStore.ReadBase(v.adultDiffuseMap, Size, Size, "fur", "diffuse") : null;
-            int cards = 0;
-            for (int k = 0; k + 2 < tris.Length; k += 3)
-            {
-                float va = val[tris[k]], vb = val[tris[k + 1]], vc = val[tris[k + 2]];
-                if (difA != null && HasCutout(difA, uv[tris[k]], uv[tris[k + 1]], uv[tris[k + 2]])) { va = vb = vc = 0; cards++; }
-                Raster(buf, uv[tris[k]], uv[tris[k + 1]], uv[tris[k + 2]], va, vb, vc);
-            }
-            if (cards > 0) SkinModBase.Log.Msg("[Fur] " + (species != null ? species.name : "") + ": " + cards + " see-through triangles (quills, feather cards) kept bare.");
-            for (int pass = 0; pass < 4; pass++) Dilate(buf);   // no seams at the UV island edges
-            for (int i = 0; i < buf.Length; i++) if (buf[i] < 0) buf[i] = 0;
-
-            // Also bare: untinted parts (mouth, claws, teeth) and the eyes, like the whole-body coat.
-            Color32[] pat = v != null && v.adultPatternMap != null ? TextureStore.ReadBase(v.adultPatternMap, Size, Size, "fur", "pattern") : null;
-            Color32[] extra = v != null && v.adultExtraMap != null ? TextureStore.ReadBase(v.adultExtraMap, Size, Size, "fur", "extra map") : null;
-            for (int i = 0; i < buf.Length; i++)
-                if ((pat != null && pat[i].r < 12) || (extra != null && extra[i].r > 240)) buf[i] = 0;
-
-            // And see-through parts of the skin: quills, bristles and frills made of cut-out cards (diffuse alpha), grown a little.
+            // See-through triangles (quills, feather cards) stay bare.
             Color32[] dif = v != null && v.adultDiffuseMap != null ? TextureStore.ReadBase(v.adultDiffuseMap, Size, Size, "fur", "diffuse") : null;
             if (dif != null)
             {
-                var cut = new bool[buf.Length];
-                for (int i = 0; i < buf.Length; i++) cut[i] = dif[i].a < 128;
-                for (int y = 0; y < Size; y++)
-                    for (int x = 0; x < Size; x++)
-                    {
-                        bool c = false;
-                        for (int dy = -3; dy <= 3 && !c; dy++)
-                            for (int dx = -3; dx <= 3; dx++)
-                            {
-                                int xx = x + dx, yy = y + dy;
-                                if (xx >= 0 && yy >= 0 && xx < Size && yy < Size && cut[yy * Size + xx]) { c = true; break; }
-                            }
-                        if (c) buf[y * Size + x] = 0;
-                    }
+                int cards = 0;
+                coat.BareTri = new bool[tris.Length / 3];
+                for (int k = 0; k + 2 < tris.Length; k += 3)
+                    if (HasCutout(dif, uv[tris[k]], uv[tris[k + 1]], uv[tris[k + 2]])) { coat.BareTri[k / 3] = true; cards++; }
+                if (cards > 0) SkinModBase.Log.Msg("[Fur] " + (species != null ? species.name : "") + ": " + cards + " see-through triangles (quills, feather cards) kept bare.");
             }
+            var buf = coat.Paint(MapSize);
 
-            // The species' own baby fuzz map, painted by the devs, already leaves spikes, plates and osteoderms bare:
-            // where it says bare, stay bare too (if it covers a fair part of the body).
-            try
+            // The baby fuzz map, painted by the game's artists: where it covers the body, it is the coat (spikes, plates, face and feet
+            // are already right in it). Only slightly uneven, so it isn't a flat colour.
+            string kind = "";
+            float peak = 0f;
+            var soft = armoured ? null : BabyCoat(v, buf, out peak, species);
+            if (soft != null)
             {
-                var baby = FurStore.Baby(v);
-                var bp = baby != null ? ReadLinear(baby, Size, Size) : null;
-                if (bp != null)
-                {
-                    int maxB = 0;
-                    for (int i = 0; i < bp.Length; i++) if (bp[i].r > maxB) maxB = bp[i].r;
-                    int want = 0, have = 0;
-                    for (int i = 0; i < buf.Length; i++) if (buf[i] > 0.5f) { want++; if (bp[i].r > maxB / 4) have++; }
-                    if (maxB >= 2 && want > 0 && have > want * 0.4f)
-                    {
-                        for (int i = 0; i < buf.Length; i++) buf[i] = Mathf.Min(buf[i], Mathf.Clamp01(bp[i].r / (maxB * 0.5f)));
-                        SkinModBase.Log.Msg("[Fur] " + (species != null ? species.name : "") + ": using the baby fuzz map to keep spikes and plates bare.");
-                    }
-                }
+                coat.Fur = coat.Skin;          // grown-ups can have spines the babies don't have: those stay bare
+                coat.BareTri = null;
+                var uneven = coat.Paint(MapSize);
+                for (int i = 0; i < buf.Length; i++) buf[i] = Mathf.Clamp01(soft[i] / peak) * uneven[i];
+                kind = BabyKind;
             }
-            catch { }
+            // See-through parts of the skin stay bare, and without a head bone also untinted parts (mouth, claws, teeth) and the eyes.
+            Color32[] pat = headDir == Vector3.zero && soft == null && v != null && v.adultPatternMap != null ? TextureStore.ReadBase(v.adultPatternMap, Size, Size, "fur", "pattern") : null;
+            Color32[] extra = headDir == Vector3.zero && soft == null && v != null && v.adultExtraMap != null ? TextureStore.ReadBase(v.adultExtraMap, Size, Size, "fur", "extra map") : null;
+            const int step = MapSize / Size;
+            for (int y = 0; y < Size; y++)
+                for (int x = 0; x < Size; x++)
+                {
+                    int i = y * Size + x;
+                    if (dif != null && dif[i].a < 128) Clear(buf, x * step, y * step, 3 * step);
+                    else if ((pat != null && pat[i].r < 12) || (extra != null && extra[i].r > 240)) Clear(buf, x * step, y * step, 0);
+                }
 
-            var px = new Color32[Size * Size];
+            var px = new Color32[MapSize * MapSize];
             for (int i = 0; i < px.Length; i++) px[i] = new Color32((byte)Mathf.RoundToInt(Mathf.Clamp01(buf[i]) * TextureStore.FurWhite), 255, 255, 255);
-            var tex = new Texture2D(Size, Size, TextureFormat.RGBA32, true, true) { name = "PKSkin winter fuzz " + body.sharedMesh.name };
+            var tex = new Texture2D(MapSize, MapSize, TextureFormat.RGBA32, true, true) { name = "PKSkin winter fuzz " + kind + body.sharedMesh.name };
+            if (soft != null) LikeBaby[tex.name] = Exact(buf, peak, tex.name);
             tex.SetPixels32(px);
             tex.Apply(true, true);
             Save(buf, v, species, body.sharedMesh.name);
             return tex;
+        }
+
+        /// <summary>
+        /// The species' baby fuzz map (0..1, as the shader sees it) if it covers the body, or null. Peak = its longest fur.
+        /// Read as floats: the fur maps are dark, and in 8 bits their soft fades turn into steps.
+        /// </summary>
+        private static float[] BabyCoat(AnimalSkinVariationAsset v, float[] body, out float peak, BaseAnimalData species)
+        {
+            peak = 0f;
+            try
+            {
+                var baby = FurStore.Baby(v);
+                if (baby == null || SkinApplier.NoFur(baby)) return null;
+                var f = ReadFloats(baby, MapSize, MapSize);
+                if (f == null) return null;
+                // how long it is on the furry part of the body (a sample is enough)
+                var values = new List<float>();
+                for (int i = 0; i < f.Length; i += 7) if (body[i] > 0.5f) values.Add(f[i]);
+                if (values.Count < 100) return null;
+                values.Sort();
+                peak = values[(int)(values.Count * 0.95f)];
+                if (peak < 0.004f) return null;
+                int have = 0;
+                foreach (float x in values) if (x > peak * 0.15f) have++;
+                bool covers = have > values.Count * 0.8f;
+                SkinModBase.Log.Msg("[Fur] " + (species != null ? species.name : "") + ": the baby fuzz map covers " + have * 100 / values.Count + "% of the body - "
+                    + (covers ? "used for the coat." : "not used, the coat is made from the body shape."));
+                return covers ? f : null;
+            }
+            catch (Exception ex) { SkinModBase.Log.Warning("[Fur] Baby fuzz map not used: " + ex.Message); return null; }
+        }
+
+        /// <summary>The red channel of a map as the shader sees it, 0..1, or null.</summary>
+        private static float[] ReadFloats(Texture src, int w, int h)
+        {
+            var rt = RenderTexture.GetTemporary(w, h, 0, RenderTextureFormat.ARGBFloat, RenderTextureReadWrite.Linear);
+            var prev = RenderTexture.active;
+            var t = new Texture2D(w, h, TextureFormat.RGBAFloat, false, true);
+            try
+            {
+                Graphics.Blit(src, rt);
+                RenderTexture.active = rt;
+                t.ReadPixels(new Rect(0, 0, w, h), 0, 0);
+                t.Apply(false, false);
+                var px = t.GetPixels();
+                var r = new float[px.Length];
+                for (int i = 0; i < r.Length; i++) r[i] = px[i].r;
+                return r;
+            }
+            finally { RenderTexture.active = prev; RenderTexture.ReleaseTemporary(rt); UnityEngine.Object.Destroy(t); }
         }
 
         /// <summary>True if the triangle covers see-through pixels of the diffuse (a quill or feather card).</summary>
@@ -416,48 +488,36 @@ namespace PKSkinLoader
 
         private static float W(bool[] set, int idx, float w) { return idx >= 0 && idx < set.Length && set[idx] ? w : 0f; }
 
-        private static void Raster(float[] buf, Vector2 a, Vector2 b, Vector2 c, float va, float vb, float vc)
+        /// <summary>Makes one small block of the map bare, with a border around it.</summary>
+        private static void Clear(float[] buf, int x, int y, int border)
         {
-            a *= Size; b *= Size; c *= Size;
-            int minX = Mathf.Max(0, Mathf.FloorToInt(Mathf.Min(a.x, Mathf.Min(b.x, c.x))));
-            int maxX = Mathf.Min(Size - 1, Mathf.CeilToInt(Mathf.Max(a.x, Mathf.Max(b.x, c.x))));
-            int minY = Mathf.Max(0, Mathf.FloorToInt(Mathf.Min(a.y, Mathf.Min(b.y, c.y))));
-            int maxY = Mathf.Min(Size - 1, Mathf.CeilToInt(Mathf.Max(a.y, Mathf.Max(b.y, c.y))));
-            float area = (b.x - a.x) * (c.y - a.y) - (c.x - a.x) * (b.y - a.y);
-            if (Mathf.Abs(area) < 1e-8f || maxX - minX > Size / 2 || maxY - minY > Size / 2) return;
-            for (int y = minY; y <= maxY; y++)
-                for (int x = minX; x <= maxX; x++)
-                {
-                    float px = x + 0.5f, py = y + 0.5f;
-                    float w0 = ((b.x - px) * (c.y - py) - (c.x - px) * (b.y - py)) / area;
-                    float w1 = ((c.x - px) * (a.y - py) - (a.x - px) * (c.y - py)) / area;
-                    float w2 = 1f - w0 - w1;
-                    if (w0 < -0.01f || w1 < -0.01f || w2 < -0.01f) continue;
-                    float val = w0 * va + w1 * vb + w2 * vc;
-                    int i = y * Size + x;
-                    if (buf[i] < 0 || val < buf[i]) buf[i] = val;   // where islands overlap, bare wins
-                }
+            const int step = MapSize / Size;
+            for (int yy = Mathf.Max(0, y - border); yy < Mathf.Min(MapSize, y + step + border); yy++)
+                for (int xx = Mathf.Max(0, x - border); xx < Mathf.Min(MapSize, x + step + border); xx++)
+                    buf[yy * MapSize + xx] = 0f;
         }
 
-        private static void Dilate(float[] buf)
+        /// <summary>
+        /// For the Whole body choice: the same coat with the values of the baby fuzz map itself, stored the same way, so at the same
+        /// length setting it is as long as Baby fuzz.
+        /// </summary>
+        private static Texture2D Exact(float[] buf, float peak, string name)
         {
-            var copy = (float[])buf.Clone();
-            for (int y = 0; y < Size; y++)
-                for (int x = 0; x < Size; x++)
-                {
-                    int i = y * Size + x;
-                    if (copy[i] >= 0) continue;
-                    float sum = 0; int n = 0;
-                    for (int dy = -1; dy <= 1; dy++)
-                        for (int dx = -1; dx <= 1; dx++)
-                        {
-                            int xx = x + dx, yy = y + dy;
-                            if (xx < 0 || yy < 0 || xx >= Size || yy >= Size) continue;
-                            float c = copy[yy * Size + xx];
-                            if (c >= 0) { sum += c; n++; }
-                        }
-                    if (n > 0) buf[i] = sum / n;
-                }
+            var px = new Color32[MapSize * MapSize];
+            for (int i = 0; i < px.Length; i++)
+                px[i] = new Color32((byte)Mathf.RoundToInt(255f * Mathf.LinearToGammaSpace(Mathf.Clamp01(buf[i] / CoatMaker.Even * peak))), 255, 255, 255);
+            var t = new Texture2D(MapSize, MapSize, TextureFormat.RGBA32, true, false) { name = ExactName + name };
+            t.SetPixels32(px);
+            t.Apply(true, true);
+            return t;
+        }
+
+        /// <summary>The map to use for the Whole body choice: made from the baby fuzz map if there is one that fits, else the coat itself.</summary>
+        public static Texture2D WholeBody(IAnimal animal, BaseAnimalData species, AnimalSkinVariationAsset v)
+        {
+            var t = For(animal, species, v);
+            Texture2D exact;
+            return t != null && LikeBaby.TryGetValue(t.name, out exact) && exact != null ? exact : t;
         }
 
         /// <summary>Saves the map (white = fuzz) and a guide on the skin to Dump/GeneratedFur, to check or touch up.</summary>
@@ -468,9 +528,9 @@ namespace PKSkinLoader
                 string dir = Path.Combine(SkinDumper.DumpDir, "GeneratedFur");
                 Directory.CreateDirectory(dir);
                 string name = Safe(species != null ? species.name : meshName);
-                Color32[] diff = v != null && v.adultDiffuseMap != null ? TextureStore.ReadBase(v.adultDiffuseMap, Size, Size, "fur", "diffuse") : null;
-                var bw = new Color32[Size * Size];
-                var guide = new Color32[Size * Size];
+                Color32[] diff = v != null && v.adultDiffuseMap != null ? TextureStore.ReadBase(v.adultDiffuseMap, MapSize, MapSize, "fur", "diffuse") : null;
+                var bw = new Color32[MapSize * MapSize];
+                var guide = new Color32[MapSize * MapSize];
                 for (int i = 0; i < bw.Length; i++)
                 {
                     byte g = (byte)Mathf.RoundToInt(Mathf.Clamp01(buf[i]) * 255);
@@ -479,7 +539,7 @@ namespace PKSkinLoader
                     float f = Mathf.Clamp01(buf[i]);
                     guide[i] = new Color32((byte)Mathf.Lerp(d.r / 3 + 120, d.r, f), (byte)Mathf.Lerp(d.g / 3, d.g, f), (byte)Mathf.Lerp(d.b / 3, d.b, f), 255);
                 }
-                var tmp = new Texture2D(Size, Size, TextureFormat.RGBA32, false, false);
+                var tmp = new Texture2D(MapSize, MapSize, TextureFormat.RGBA32, false, false);
                 tmp.SetPixels32(bw); tmp.Apply(false);
                 File.WriteAllBytes(Path.Combine(dir, name + "_winterfuzz.png"), ImageConversion.EncodeToPNG(tmp));
                 tmp.SetPixels32(guide); tmp.Apply(false);

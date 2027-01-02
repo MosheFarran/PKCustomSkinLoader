@@ -1,4 +1,5 @@
 ﻿using System;
+using System.Collections.Generic;
 
 namespace PKSkinLoader
 {
@@ -12,6 +13,110 @@ namespace PKSkinLoader
         public const int MapSize = 512;
 
         // ------------------------------------------------------------------ the face map (0 = no grey, 1 = grey first)
+
+        /// <summary>
+        /// How soon each point of the body turns grey: the front of the snout and the chin first, then around the eyes, a bit on
+        /// the cheeks. The lower jaw and the rest of the snout are each measured along their own line from the head joint to
+        /// their own tip, so an open mouth makes no difference.
+        /// x, y, z: from the head joint. head, jaw, horn: how much each point hangs on those bones (0..1). Null = no snout found.
+        /// </summary>
+        public static float[] GreyPoints(float[] x, float[] y, float[] z, float[] head, float[] jaw, float[] horn, List<float[]> eyes)
+        {
+            int n = x.Length, jawN = 0;
+            for (int i = 0; i < n; i++) if (jaw[i] > 0.5f) jawN++;
+            bool hasJaw = jawN >= 10;
+            var pick = new bool[n];
+            float ax = 0, ay = 0, az = 0;
+            for (int i = 0; i < n; i++)
+            {
+                pick[i] = hasJaw ? jaw[i] > 0.5f : head[i] > 0.5f;
+                if (pick[i]) { ax += x[i]; ay += y[i]; az += z[i]; }
+            }
+            var low = new Line(ax, ay, az);
+            if (!low.ToTip(x, y, z, pick)) return null;
+            var top = low;
+            if (hasJaw)
+            {
+                for (int i = 0; i < n; i++)
+                {
+                    float along, off;
+                    low.Measure(x[i], y[i], z[i], out along, out off);
+                    pick[i] = head[i] > 0.6f && jaw[i] < 0.2f && horn[i] < 0.2f && along > 0.3f && off < 0.9f;    // not the crests and frills
+                }
+                if (!top.ToTip(x, y, z, pick)) top = low;
+                top.Length = Math.Min(top.Length, low.Length * 1.5f);      // a trunk goes on much further than the mouth
+            }
+
+            var val = new float[n];
+            for (int i = 0; i < n; i++)
+            {
+                float w = Step(0.3f, 0.75f, head[i]) * (1f - Step(0.2f, 0.6f, horn[i]));
+                if (w <= 0) continue;
+                float la, lo, ta, to, isJaw = Step(0.3f, 0.7f, jaw[i]);
+                low.Measure(x[i], y[i], z[i], out la, out lo);
+                top.Measure(x[i], y[i], z[i], out ta, out to);
+                float v = Math.Max(0.95f * Step(0.3f, 0.75f, la), Front(la, lo)) * isJaw;      // the chin a bit further back
+                v = Math.Max(v, Front(ta, to) * (1f - isJaw));                                 // the front of the snout
+                foreach (var e in eyes)
+                {
+                    float dx = x[i] - e[0], dy = y[i] - e[1], dz = z[i] - e[2];
+                    v = Math.Max(v, 0.6f * (1f - Step(0.08f, 0.2f, (float)Math.Sqrt(dx * dx + dy * dy + dz * dz) / low.Length)));
+                }
+                v = Math.Max(v, 0.3f * Math.Max(Cheek(la, lo) * isJaw, Cheek(ta, to) * (1f - isJaw)));      // cheeks and brow, late and light
+                val[i] = v * w;
+            }
+            return val;
+        }
+
+        private static float Front(float along, float off) { return Step(0.4f, 0.95f, along) * (1f - Step(0.45f, 0.65f, off)); }
+        private static float Cheek(float along, float off) { return Step(0.05f, 0.4f, along) * (1f - Step(0.4f, 0.6f, off)); }
+
+        /// <summary>A line from the head joint to the tip of the lower jaw or the snout.</summary>
+        private struct Line
+        {
+            private float _x, _y, _z;
+            public float Length;
+
+            public Line(float x, float y, float z) { _x = _y = _z = 0; Length = 0; Aim(x, y, z); }
+
+            private void Aim(float x, float y, float z)
+            {
+                float l = (float)Math.Sqrt(x * x + y * y + z * z);
+                if (l > 1e-9f) { _x = x / l; _y = y / l; _z = z / l; }
+            }
+
+            private float Along(float x, float y, float z) { return x * _x + y * _y + z * _z; }
+
+            /// <summary>Both as a part of the line's length.</summary>
+            public void Measure(float x, float y, float z, out float along, out float off)
+            {
+                float a = Along(x, y, z), dx = x - _x * a, dy = y - _y * a, dz = z - _z * a;
+                off = (float)Math.Sqrt(dx * dx + dy * dy + dz * dz) / Length;
+                along = a / Length;
+            }
+
+            /// <summary>Turns the line to the far end of the picked points, in a few rounds. False = there is no far end.</summary>
+            public bool ToTip(float[] x, float[] y, float[] z, bool[] pick)
+            {
+                for (int pass = 0; ; pass++)
+                {
+                    float len = 0;
+                    for (int i = 0; i < x.Length; i++) if (pick[i]) len = Math.Max(len, Along(x[i], y[i], z[i]));
+                    if (!(len > 1e-4f)) return false;
+                    Length = len;
+                    if (pass == 3) return true;
+                    float sx = 0, sy = 0, sz = 0;
+                    for (int i = 0; i < x.Length; i++)
+                    {
+                        if (!pick[i]) continue;
+                        float along, off;
+                        Measure(x[i], y[i], z[i], out along, out off);
+                        if (along > 0.9f && off < 0.75f) { sx += x[i]; sy += y[i]; sz += z[i]; }
+                    }
+                    Aim(sx, sy, sz);
+                }
+            }
+        }
 
         /// <summary>Paints one value per mesh point into the texture's layout.</summary>
         public static float[] PaintMap(float[] val, float[] u, float[] v, int[] tris)

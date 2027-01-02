@@ -814,6 +814,8 @@ namespace PKSkinLoader
                 if (baseLen < 0.01f && adds) baseLen = 0.1f;   // its other fur settings are tuned for very short fur
                 b.SetFloat(LengthId, baseLen * (lengthMult ?? 1f));   // always set, so removing a setting goes back to normal
             }
+            if (coverage == null && b.HasTexture(TexSlots.PropId(TexSlots.Fur)) && ColdFuzz.IsAutomatic(b.GetTexture(TexSlots.PropId(TexSlots.Fur))))
+                FitLength(r, b, b.GetTexture(TexSlots.PropId(TexSlots.Fur)));   // only the length changed, on top of a skin with an automatic coat
             if (coverage == null && age == null) return;
             if (coverage == null) { SetFurAge(r, b, null, v, animal, age); return; }
             if (coverage == "own" && age == "young")
@@ -830,7 +832,9 @@ namespace PKSkinLoader
                 case "body":
                     // The skeleton-based map (head, eyes, hands, feet, quills bare; your painted WinterFuzz map if there is one),
                     // falling back to the older texture-based one.
-                    try { if (animal != null) t = ColdFuzz.For(animal, animal.BaseData, v); } catch { }
+                    try { if (animal != null) t = ColdFuzz.WholeBody(animal, animal.BaseData, v); } catch { }
+                    // an automatic coat: a length that fits this animal (the slider still works on top)
+                    if (ColdFuzz.IsAutomatic(t)) FitLength(r, b, t);
                     if (t == null) t = FurStore.WholeBody(v);
                     break;
                 case "none":
@@ -855,10 +859,16 @@ namespace PKSkinLoader
                 }
                 // bald species have no droop: new fur would stick straight out. Let it lie back unless a droop is set.
                 if (!b.HasVector(DroopId) || ((Vector3)b.GetVector(DroopId)).sqrMagnitude < 0.0001f)
-                    b.SetVector(DroopId, new Vector4(0f, -0.5f, 1f, 0f));
+                    b.SetVector(DroopId, ColdFuzz.DefaultDroop(t));
                 EnsureDroopage(r, b);
             }
             if (age != null) SetFurAge(r, b, t, v, animal, age);
+        }
+
+        /// <summary>Automatic coats: scales the length that was just set so it fits this animal.</summary>
+        private static void FitLength(Renderer r, MaterialPropertyBlock b, Texture coat)
+        {
+            if (b.HasFloat(LengthId)) b.SetFloat(LengthId, b.GetFloat(LengthId) * ColdFuzz.LengthScale(r, coat, FurMaterials.HadFur(r.sharedMaterial)));
         }
 
         internal static bool NoFur(Texture t)
@@ -887,13 +897,14 @@ namespace PKSkinLoader
             if (NoFur(src)) src = b.HasTexture(infantId) ? b.GetTexture(infantId) : (mat != null && mat.HasProperty(infantId) ? mat.GetTexture(infantId) : null);
             if (NoFur(src))
             {
-                try { if (animal != null) src = ColdFuzz.For(animal, animal.BaseData, v); } catch { }
+                try { if (animal != null) src = ColdFuzz.WholeBody(animal, animal.BaseData, v); } catch { }
+                if (ColdFuzz.IsAutomatic(src)) FitLength(r, b, src);
                 if (src == null) src = FurStore.WholeBody(v);
             }
             if (src != null) b.SetTexture(infantId, src);
             b.SetTexture(adultId, FurStore.Bald);
             if (!b.HasVector(DroopId) || ((Vector3)b.GetVector(DroopId)).sqrMagnitude < 0.0001f)
-                b.SetVector(DroopId, new Vector4(0f, -0.5f, 1f, 0f));
+                b.SetVector(DroopId, ColdFuzz.DefaultDroop(src));
             EnsureDroopage(r, b);
         }
 

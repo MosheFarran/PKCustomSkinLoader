@@ -731,9 +731,10 @@ namespace PKSkinLoader
                 i => set(i == 0 ? (bool?)null : i == 1), 32);
             if (animal == null) return;
             UI.Para(card, Ageing.Describe(animal), 14, Theme.TextDim);
-            UI.Segmented(card, new[] { "Its age", "Young", "1", "2", "3", "4" }, Ageing.TryOf(animal) + 1, i => { Ageing.Try(animal, i - 1); RenderAnimal(); }, 32,
-                new[] { "Shows its real age.", "Try it: no grey.", "Try it: the first grey hairs.", "Try it: getting on.", "Try it: old.", "Try it: very old." });
-            UI.Para(card, "The numbers only try the look on this animal. Not saved.", 14, Theme.TextDim);
+            UI.Segmented(card, new[] { "Its age", "Young", "1", "2", "3", "4" }, Ageing.PickedStep(animal) + 1,
+                i => AnimalChanged(x => { x.OldAgeStep = i == 0 ? (int?)null : i - 1; if (i > 0 && x.OldAge == false) x.OldAge = null; }), 32,
+                new[] { "Shows its real age.", "Never goes grey.", "Always the first grey hairs.", "Always getting on.", "Always old.", "Always very old." });
+            UI.Para(card, "Pick a number to give this animal that look at any age. Kept when you save the park.", 14, Theme.TextDim);
         }
 
         /// <summary>Export / use / remove a skin's own black-and-white fur maps.</summary>
@@ -869,7 +870,7 @@ namespace PKSkinLoader
                 if (Bloodlines.HasTree) Tool(tools, "Family tree", Theme.Button, () => { var err = Bloodlines.OpenTree(a); if (err != null) Toast(err, Theme.Amber, 6f); }, "Creative Bloodlines: Family Tree.");
             }
             if (!own.Empty)
-                Tool(tools, "Reset", Theme.Red, () => AnimalChanged(x => { x.FurLength = null; x.FurCoverage = null; x.Droop = null; x.IridescenceStrength = null; x.SeasonalCoat = null; x.MatingDisplay = null; x.OldAge = null; x.FurAge = null; x.InheritedFrom = null; }), "Back to its skin's look.");
+                Tool(tools, "Reset", Theme.Red, () => AnimalChanged(x => { x.FurLength = null; x.FurCoverage = null; x.Droop = null; x.IridescenceStrength = null; x.SeasonalCoat = null; x.MatingDisplay = null; x.OldAge = null; x.OldAgeStep = null; x.FurAge = null; x.InheritedFrom = null; }), "Back to its skin's look.");
             SubTabs(names, _animalTab, n => { _animalTab = n; RenderAnimal(); });
 
             if (_animalTab == "Look") AnimalLook(c, a, sp, idx, def, own);
@@ -877,7 +878,7 @@ namespace PKSkinLoader
             {
                 SeasonalCard(c, null, own.SeasonalCoat, true, v => AnimalChanged(x => x.SeasonalCoat = v), CoatNow(a));
                 MatingCard(c, own.MatingDisplay, true, v => AnimalChanged(x => x.MatingDisplay = v), MatingColours.Describe(a));
-                AgeCard(c, own.OldAge, a, v => AnimalChanged(x => x.OldAge = v));
+                AgeCard(c, own.OldAge, a, v => AnimalChanged(x => { x.OldAge = v; if (v == false) x.OldAgeStep = null; }));
             }
             foreach (var ext in PanelApi.AnimalSections.Where(x => x.Tab == _animalTab).ToArray())
             {

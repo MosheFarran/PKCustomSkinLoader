@@ -502,7 +502,8 @@ namespace PKSkinLoader
         public bool? SeasonalCoat;        // climate/season coat for this animal (null = like its skin)
         public bool? MatingDisplay;       // mating-season colours for this animal (null = like its skin)
         public bool? OldAge;              // goes grey with age (null = like its skin)
-        public bool Empty { get { return FurLength == null && FurCoverage == null && FurAge == null && Droop == null && IridescenceStrength == null && SeasonalCoat == null && MatingDisplay == null && OldAge == null; } }
+        public int? OldAgeStep;           // always looks this old, whatever its age: 0 = young, 1..4 (null = its real age)
+        public bool Empty { get { return FurLength == null && FurCoverage == null && FurAge == null && Droop == null && IridescenceStrength == null && SeasonalCoat == null && MatingDisplay == null && OldAge == null && OldAgeStep == null; } }
     }
 
     /// <summary>
@@ -570,6 +571,7 @@ namespace PKSkinLoader
                     v = j["seasonalCoat"]; if (v != null && v.Type == JTokenType.Boolean) t.SeasonalCoat = (bool)v;
                     v = j["matingDisplay"]; if (v != null && v.Type == JTokenType.Boolean) t.MatingDisplay = (bool)v;
                     v = j["oldAge"]; if (v != null && v.Type == JTokenType.Boolean) t.OldAge = (bool)v;
+                    v = j["oldAgeStep"]; if (v != null && v.Type == JTokenType.Integer) t.OldAgeStep = Mathf.Clamp((int)v, 0, Ageing.Stages);
                     v = j["name"]; if (v != null) t.Name = (string)v;
                     v = j["inheritedFrom"]; if (v != null) t.InheritedFrom = (string)v;
                     if (!t.Empty) { Map[id] = t; Checked.Add(id); }
@@ -601,6 +603,7 @@ namespace PKSkinLoader
                     if (t.SeasonalCoat.HasValue) j["seasonalCoat"] = t.SeasonalCoat.Value;
                     if (t.MatingDisplay.HasValue) j["matingDisplay"] = t.MatingDisplay.Value;
                     if (t.OldAge.HasValue) j["oldAge"] = t.OldAge.Value;
+                    if (t.OldAgeStep.HasValue) j["oldAgeStep"] = t.OldAgeStep.Value;
                     if (t.InheritedFrom != null) j["inheritedFrom"] = t.InheritedFrom;
                     animals[kv.Key.ToString()] = j;
                 }

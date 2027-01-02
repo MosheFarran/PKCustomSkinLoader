@@ -128,7 +128,7 @@ Dilophosaurus head crests/spikes, Gallimimus feather shapes, etc. Each vanilla s
   even armoured ones like Ankylosaurus or Styracosaurus (experimental: the mod switches the game's fur layer on).
 - skin.json `"furLength"`: multiplies the species' fur length (1 = normal, 0.3 = short fuzz, 2 = shaggy).
 - skin.json `"furCoverage"`: `"baby"` (the babies' fuzz on adults), `"body"` (a generated coat everywhere except
-  mouth, claws and eyes), `"none"` (bald). Leave it out for the skin's own fur.
+  the head, claws, spikes and armour; length 1 fits the animal's size), `"none"` (bald). Leave it out for the skin's own fur.
 - Fur on a normally bald animal sticks straight out unless you set `fuzzDroopiness`, e.g. `[0, -1, 1]` to lie back.
 - The generated coat is saved as `Dump/GeneratedFur/<skin>_fur.png` (black and white) with `_fur_guide.png`
   (the skin with bare parts in red) - paint horns, spikes and scaly feet black and use it as your `fur.png`.

@@ -412,7 +412,7 @@ namespace PKSkinLoader
             float baseLen = mat.HasProperty(LengthId) ? mat.GetFloat(LengthId) : 1f;
             if (baseLen <= 0.0001f) baseLen = FurMaterials.HadFur(mat) ? 0.1f : 1f;   // fur feature with length 0 (Pachycephalosaurus): tuned for very short fur
             Mpb.SetFloat(LengthId, baseLen * SizeScale(r) * FuzzLength * (0.35f + 0.65f * amount));
-            if (!Mpb.HasVector(DroopId) || ((Vector3)Mpb.GetVector(DroopId)).sqrMagnitude < 0.0001f) Mpb.SetVector(DroopId, new Vector4(0f, -0.5f, 1f, 0f));
+            if (!Mpb.HasVector(DroopId) || ((Vector3)Mpb.GetVector(DroopId)).sqrMagnitude < 0.0001f) Mpb.SetVector(DroopId, ColdFuzz.DefaultDroop(map));
             float dr = Mpb.HasFloat(DroopageId) ? Mpb.GetFloat(DroopageId) : (mat.HasProperty(DroopageId) ? mat.GetFloat(DroopageId) : 0.5f);
             if (dr < 0.05f) Mpb.SetFloat(DroopageId, 0.5f);
             r.SetPropertyBlock(Mpb);
@@ -462,7 +462,11 @@ namespace PKSkinLoader
         private static float SizeScale(Renderer r)
         {
             var b = r.bounds;
-            float len = Mathf.Max(b.size.x, b.size.z);
+            return SizeScale(Mathf.Max(b.size.x, b.size.z));
+        }
+
+        internal static float SizeScale(float len)
+        {
             return Mathf.Clamp(0.21f * Mathf.Sqrt(Mathf.Max(0.1f, len)), 0.08f, 1.5f);
         }
 

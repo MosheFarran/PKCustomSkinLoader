@@ -129,6 +129,7 @@
     <Compile Include="AutoCards.cs" />
     <Compile Include="ClimateCoats.cs" />
     <Compile Include="ColdFuzz.cs" />
+    <Compile Include="CoatMaker.cs" />
     <Compile Include="FurMaps.cs" />
     <Compile Include="Bloodlines.cs" />
     <Compile Include="MatingColours.cs" />
